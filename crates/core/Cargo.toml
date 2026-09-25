@@ -1,0 +1,20 @@
+[package]
+name = "wallenv-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+aes-gcm = "0.11.1"
+argon2 = "0.6.0"
+dirs = "7.0.0"
+getrandom = "0.4.3"
+regex = "1.13.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+thiserror = "2.0.21"
+which = "8.0.6"
+windows = { version = "0.62.2", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory"] }
+zeroize = "1.9.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
