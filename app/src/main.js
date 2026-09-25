@@ -139,7 +139,7 @@ function renderSidebar() {
     ? projects.map((p) => `
         <button class="nav-item" data-view="project" data-name="${esc(p.name)}" type="button" title="${esc(p.paths.join('\n'))}">
           ${icon('folder')}<span class="nav-label">${esc(p.name)}</span>
-          ${p.paths.length ? '<span class="linked" title="Linked to a folder"></span>' : ''}
+          ${p.paths.length ? `<span class="linked" title="Linked to ${p.paths.length} folder(s)">${icon('link', 13)}</span>` : ''}
           <span class="count">${p.vars.length || ''}</span>
         </button>`).join('')
     : '<p class="empty-note">No projects yet.</p>';
@@ -167,7 +167,7 @@ function dots(length) {
 function row({ project, name, length, note, tags, refGlobal, broken, usedBy, origin }, i) {
   const k = keyOf(project, name);
   return `
-    <div class="row" style="--n:${Math.min(i, 24)}" data-key="${esc(k)}" data-project="${esc(project ?? '')}" data-name="${esc(name)}">
+    <div class="row" data-key="${esc(k)}" data-project="${esc(project ?? '')}" data-name="${esc(name)}">
       <div class="c-name">
         <div class="name" title="${esc(name)}">${esc(name)}</div>
         ${refGlobal ? `<div class="ref ${broken ? 'broken' : ''}">${icon('arrowRight', 12)}${esc(refGlobal)}${broken ? ' (missing)' : ''}</div>` : ''}
@@ -347,7 +347,19 @@ function openDrawer(html, onSubmit) {
       e.preventDefault();
       const submit = $('[type="submit"]', form);
       submit.disabled = true;
-      try { await onSubmit(form); } catch { /* toast already shown */ } finally { submit.disabled = false; }
+      $('.form-error', drawer)?.remove();
+      try {
+        await onSubmit(form);
+      } catch (err) {
+        // Form problems stay next to the form instead of a toast that disappears.
+        const box = document.createElement('p');
+        box.className = 'form-error';
+        box.setAttribute('role', 'alert');
+        box.innerHTML = `${icon('warning')}<span>${esc(err)}</span>`;
+        $('.drawer-body', drawer).prepend(box);
+      } finally {
+        submit.disabled = false;
+      }
     });
   }
   ($('[autofocus]', drawer) || $('input, textarea, button', drawer))?.focus();
@@ -431,12 +443,12 @@ function editVar({ project = null, name = null } = {}) {
       await call('save_var', { input: {
         project, original: name, name: f.get('name'), kind: f.get('kind'),
         value, global: f.get('global') || null, note: f.get('note') || '',
-      } });
+      } }, { quiet: true });
     } else {
       await call('save_global', { input: {
         original: name, name: f.get('name'), value, note: f.get('note') || '',
         tags: String(f.get('tags') || '').split(',').map((t) => t.trim()).filter(Boolean),
-      } });
+      } }, { quiet: true });
     }
     closeDrawer();
     toast(`${f.get('name')} saved.`);
@@ -491,7 +503,7 @@ function editProject(name = null) {
   openDrawer(drawerShell(p ? 'Edit project' : 'New project', body, foot), async (form) => {
     const f = new FormData(form);
     const newName = String(f.get('name')).trim();
-    await call('save_project', { original: name, name: newName, note: f.get('note') || '' });
+    await call('save_project', { original: name, name: newName, note: f.get('note') || '' }, { quiet: true });
     closeDrawer();
     state.view = { type: 'project', name: newName };
     state.query = '';
@@ -533,7 +545,7 @@ function importDrawer(project) {
   };
   openDrawer(drawerShell('Import .env', body, foot), async (form) => {
     const f = new FormData(form);
-    await done(await call('import_text', { project, text: f.get('text'), overwrite: !!f.get('overwrite') }));
+    await done(await call('import_text', { project, text: f.get('text'), overwrite: !!f.get('overwrite') }, { quiet: true }));
   });
   $('[data-act="pick-file"]', $('#drawer')).addEventListener('click', async () => {
     const overwrite = $('[name="overwrite"]', $('#drawer')).checked;

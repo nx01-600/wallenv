@@ -47,6 +47,9 @@ export async function invoke(cmd, args = {}) {
       return values[key] ?? 'demo-value';
     }
     case 'copy_value': return 30;
+    case 'save_global':
+      if (!args.input.original && data.globals.some((g) => g.name === args.input.name)) throw `${args.input.name} already exists in globals`;
+      return null;
     default: return null;
   }
 }

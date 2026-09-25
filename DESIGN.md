@@ -21,23 +21,30 @@ behind it: the value is decrypted.
 ## Type
 | Role | Family | Why |
 |---|---|---|
-| Display (view titles, lock screen) | Instrument Serif (bundled woff2) | Editorial, unexpected in dev tools |
+| Display (view titles, drawer and section headings) | Cormorant Garamond 500/600 (bundled woff2) | High-contrast book serif, like the stamp on a leather wallet. Headings only, never labels or data |
 | UI | Segoe UI Variable (system) | Native on Windows 11, zero weight |
 | Names, values, paths | Cascadia Mono → Consolas | Functional mono only |
 
 ## Tokens
 All colors live in `app/src/tokens.css`. `styles.css` has no color literals.
-Main pairs, measured against `--bg` #0e0c0a:
-- `--fg` #ede5d8: 15.9:1
-- `--mut` #a0968a: 7.0:1
-- `--acc` #d9b46e: 10.0:1
-- `--acc-fg` #1a1309 on `--acc`: 9.6:1
+Main pairs, measured on `--bg` #0e0c0a (and on the darkest surface, `--surface-3`):
+- `--fg` #ede5d8: 15.6:1 (12.9)
+- `--mut` #a0968a: 6.7:1 (5.6)
+- `--faint` #8e8478: 5.3:1 (4.4). Only for kbd hints and counts, never for body text.
+- `--acc` #d9b46e: 9.9:1 (8.2)
+- `--acc-dim` #9a7c4c: 5.0:1 (dots)
+- `--acc-fg` #1a1309 on `--acc`: 9.4:1
 
 ## Motion
-- The reveal scramble.
-- The drawer slides in from the right (180 ms ease-out).
-- Rows fade in once on view change (staggered 12 ms, capped).
+- The reveal scramble: the one authored moment.
+- The drawer slides in from the right (180 ms ease-out). Buttons press down 1 px.
+- Views appear instantly: this is a tool, so there are no entrance sequences.
 - With `prefers-reduced-motion`, all of it becomes instant.
 
 ## Icons
-Lucide paths, inlined as SVG (`icons.js`). This is the only icon set.
+Phosphor, regular weight, inlined by `app/scripts/build-icons.cjs` into `icons.js`. This is the only icon set.
+
+## States
+- Form errors appear inline, at the top of the drawer, with `role=alert`.
+- Transient results go to toasts.
+- A linked project shows a link icon in the sidebar. There are no status dots, except the Claude Code install status.
