@@ -2,38 +2,41 @@
 
 ## Brief
 wallenv is a personal desktop tool used for a few seconds at a time: find a key, add a key,
-link a folder. It should feel like opening a good leather wallet, quiet and solid. It should
-not look like a SaaS dashboard.
+link a folder. It should feel quiet,
+solid and trustworthy, like the native tools it sits next to.
 
 ## The one thing that shouts
-**The masked value.** Each secret is shown as a row of small dots, one per character (up to
-32), so you can tell keys apart by their shape. When you reveal a value, the dots decode
+**The masked value.** Each secret is shown as a row of small dots, one per two characters
+(up to 26), so you can tell keys apart by their length. When you reveal a value, the dots decode
 into the characters with a short scramble (~350 ms). The animation stands for what happens
 behind it: the value is decrypted.
 
 ## Style
-- Warm near-black surfaces with a single gold accent. The accent marks only the primary action,
-  the current selection and focus. Status colors (danger/ok) appear only for status.
-- No glassmorphism, no gradients except the icon, no drop shadows except on the drawer and
-  dialogs, and a small radius (6/10 px).
+- A professional desktop tool, in the family of Linear, Raycast and Windows 11 apps: one sans
+  family, a fixed and compact type scale, neutral near-black surfaces.
+- The gold accent marks only the primary action, the current selection and focus. Values,
+  references and dots stay neutral. Status colors (danger/ok) appear only for status.
+- No display serif, no italics for effect, no gradients, no glow. Drop shadows appear only on
+  the drawer, dialogs and toasts. The radius is small (6/10 px).
 - Lines instead of cards: the variable list is a ruled ledger with no boxes.
 
 ## Type
-| Role | Family | Why |
+| Role | Family | Size |
 |---|---|---|
-| Display (view titles, drawer and section headings) | Cormorant Garamond 500/600 (bundled woff2) | High-contrast book serif, like the stamp on a leather wallet. Headings only, never labels or data |
-| UI | Segoe UI Variable (system) | Native on Windows 11, zero weight |
-| Names, values, paths | Cascadia Mono → Consolas | Functional mono only |
+| Everything (UI, headings) | Geist, variable (bundled woff2) | View title 24/600, drawer 18/600, section 14/600, body 14/400, meta 12-13 |
+| Names, values, paths | Geist Mono, variable (bundled woff2) | 13/500 |
+
+The scale is fixed rem-like pixels (no fluid type) and the tracking is -0.02em on titles.
 
 ## Tokens
-All colors live in `app/src/tokens.css`. `styles.css` has no color literals.
-Main pairs, measured on `--bg` #0e0c0a (and on the darkest surface, `--surface-3`):
-- `--fg` #ede5d8: 15.6:1 (12.9)
-- `--mut` #a0968a: 6.7:1 (5.6)
-- `--faint` #8e8478: 5.3:1 (4.4). Only for kbd hints and counts, never for body text.
-- `--acc` #d9b46e: 9.9:1 (8.2)
-- `--acc-dim` #9a7c4c: 5.0:1 (dots)
-- `--acc-fg` #1a1309 on `--acc`: 9.4:1
+All colors and fonts live in `app/src/tokens.css`. `styles.css` has no color literals.
+Main pairs, measured on `--bg` #0e0e10 (and on the lightest surface, `--surface-3`):
+- `--fg` #ececef: 16.4:1 (13.4)
+- `--mut` #9b9ba4: 7.0:1 (5.8)
+- `--faint` #85858e: 5.3:1 (4.3). Only for kbd hints and counts.
+- `--dots` #6e6e78: 3.8:1. A graphic, not text (the 3:1 rule applies).
+- `--acc` #d8b36a: 9.7:1
+- `--acc-fg` #17130a on `--acc`: 9.3:1
 
 ## Motion
 - The reveal scramble: the one authored moment.

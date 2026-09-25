@@ -215,7 +215,7 @@ function globalsView() {
   if (!globals.length) {
     return `<div class="view">${head}
       <div class="empty">
-        <h3>Nothing in the vault yet.</h3>
+        <h3>No globals yet</h3>
         <p>Add the keys you reuse everywhere, like <code>DEEPSEEK_API_KEY</code>, or bring in an existing .env file.</p>
         <div class="btns">
           <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>
@@ -246,7 +246,7 @@ function projectView(p) {
   if (!p.vars.length) {
     return `<div class="view">${head}
       <div class="empty">
-        <h3>No variables of its own.</h3>
+        <h3>No project variables yet</h3>
         <p>All ${state.data.globals.length} globals are already injected here. Add variables only this project uses, or reuse a global under another name.</p>
         <div class="btns">
           <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>
@@ -274,8 +274,8 @@ function searchView() {
       <div class="ledger">${vars.map((v) => varRow(p, v, i++)).join('')}</div></section>`);
   }
   return `<div class="view">
-    <div class="view-head"><h1 class="view-title"><em>Search</em> ${esc(state.query)}</h1></div>
-    ${parts.length ? parts.join('') : `<div class="empty"><h3>No matches.</h3><p>Nothing named or noted like “${esc(state.query)}”.</p></div>`}
+    <div class="view-head"><h1 class="view-title"><span class="q">Results for</span> ${esc(state.query)}</h1></div>
+    ${parts.length ? parts.join('') : `<div class="empty"><h3>No matches</h3><p>No variable, note, tag or project matches “${esc(state.query)}”.</p></div>`}
   </div>`;
 }
 

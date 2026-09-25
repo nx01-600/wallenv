@@ -1,61 +1,48 @@
-/* Every color in the app lives here. styles.css only uses these tokens. */
+/* Every color and font in the app lives here. styles.css only uses these tokens. */
 @font-face {
-  font-family: "Cormorant Garamond";
-  src: url("fonts/cormorant-garamond-latin-500-normal.woff2") format("woff2");
-  font-weight: 500;
+  font-family: "Geist";
+  src: url("fonts/geist-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
   font-style: normal;
   font-display: block;
 }
 @font-face {
-  font-family: "Cormorant Garamond";
-  src: url("fonts/cormorant-garamond-latin-500-italic.woff2") format("woff2");
-  font-weight: 500;
-  font-style: italic;
-  font-display: block;
-}
-@font-face {
-  font-family: "Cormorant Garamond";
-  src: url("fonts/cormorant-garamond-latin-600-normal.woff2") format("woff2");
-  font-weight: 600;
+  font-family: "Geist Mono";
+  src: url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
   font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: "Cormorant Garamond";
-  src: url("fonts/cormorant-garamond-latin-600-italic.woff2") format("woff2");
-  font-weight: 600;
-  font-style: italic;
   font-display: block;
 }
 
 :root {
   color-scheme: dark;
 
-  --bg: #0e0c0a;
-  --surface: #15120f;
-  --surface-2: #1c1814;
-  --surface-3: #25201a;
-  --line: #29231d;
-  --line-2: #3a3129;
-  --fg: #ede5d8;
-  --fg-2: #cfc5b6;
-  --mut: #a0968a;
-  --faint: #8e8478;
+  /* Neutral near-black surfaces, no warm tint: the accent is the only color. */
+  --bg: #0e0e10;
+  --surface: #141416;
+  --surface-2: #1a1a1d;
+  --surface-3: #222226;
+  --line: #242428;
+  --line-2: #313136;
+  --fg: #ececef;
+  --fg-2: #c8c8ce;
+  --mut: #9b9ba4;
+  --faint: #85858e;
+  --dots: #6e6e78;
 
-  --acc: #d9b46e;
-  --acc-2: #efcf92;
-  --acc-dim: #9a7c4c;
-  --acc-wash: rgba(217, 180, 110, 0.09);
-  --acc-fg: #1a1309;
+  /* Gold marks the primary action, the current selection and focus. Nothing else. */
+  --acc: #d8b36a;
+  --acc-2: #e8c886;
+  --acc-fg: #17130a;
+  --acc-wash: rgba(216, 179, 106, 0.1);
 
-  --danger: #e8866f;
-  --danger-wash: rgba(232, 134, 111, 0.1);
-  --ok: #9cc38f;
+  --danger: #ec8a78;
+  --danger-wash: rgba(236, 138, 120, 0.1);
+  --ok: #8fc49a;
 
-  --shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
-  --scrim: rgba(6, 5, 4, 0.62);
+  --shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(5, 5, 6, 0.6);
 
-  --font-display: "Cormorant Garamond", "Sitka Display", Georgia, serif;
-  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --font-ui: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "Cascadia Mono", Consolas, monospace;
 }

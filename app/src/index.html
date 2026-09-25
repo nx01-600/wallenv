@@ -11,9 +11,9 @@
 <body>
   <section id="lock" class="lock" aria-labelledby="lock-title">
     <div class="lock-inner">
-      <p class="lock-mark" aria-hidden="true"></p>
+      <img class="lock-mark" src="wallenv-mark.png" alt="" width="64" height="64">
       <h1 id="lock-title" class="lock-title">wallenv</h1>
-      <p class="lock-sub">Your environment variables, sealed on this machine.</p>
+      <p class="lock-sub">Your environment variables, encrypted on this PC.</p>
       <button id="unlock-btn" class="btn btn-primary btn-lg" type="button"></button>
       <p id="lock-status" class="lock-status" role="status"></p>
     </div>
@@ -21,7 +21,7 @@
 
   <div id="app" class="shell" hidden>
     <aside class="side">
-      <div class="brand">wallenv</div>
+      <div class="brand"><img src="wallenv-mark.png" alt="" width="24" height="24">wallenv</div>
       <label class="search">
         <span class="search-icon" data-icon="search"></span>
         <input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search variables and projects">
