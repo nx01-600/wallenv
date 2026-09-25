@@ -40,6 +40,10 @@ Then open the app, go to **Settings**, and click **Set up Claude Code** (or run
 | `wallenv run -- <cmd> [args]` | Runs the command with the secrets injected and masked in its output |
 | `wallenv run -p NAME -- <cmd>` | Same, with an explicit project |
 | `wallenv ls [-p NAME]` | Lists the variable names available here (never values) |
+| `wallenv init [NAME]` | Creates a project for the current folder and links it (name defaults to the folder name) |
+| `wallenv new NAME [--path DIR]` | Creates a project by name, optionally linked to a folder |
+| `wallenv need NAME... [--note TEXT] [--global \| -p NAME]` | Declares variables without a value; you fill them in the app (useful for Claude) |
+| `wallenv ref NAME [GLOBAL] [-p NAME]` | Makes a project variable read an existing global |
 | `wallenv link NAME` | Links the current folder to a project, creating the project if needed |
 | `wallenv unlink` / `wallenv which` / `wallenv projects` | Manage and inspect folder links |
 | `wallenv add NAME [-p NAME]` | Adds a value through a hidden prompt (interactive terminals only) |
@@ -54,6 +58,9 @@ Which variables get injected:
 - **All globals**, plus the variables of the project linked to the current folder.
 - The project wins on a name clash.
 - A project variable can be a **reference to a global**, e.g. `OPENAI_API_KEY` → `DEEPSEEK_API_KEY`.
+- A variable can be **pending**: declared by name, with no value yet. It shows as "Needs a
+  value" in the app, is not injected, and `wallenv run` warns about it. This lets Claude set up a
+  project while you only paste the keys.
 
 ## How it is stored
 

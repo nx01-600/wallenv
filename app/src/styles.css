@@ -285,3 +285,19 @@ input, textarea { caret-color: var(--acc); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .ledger-group .ledger { margin-top: 0; }
+
+/* ---------- pending values ---------- */
+.needs {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 10px; border-radius: 6px;
+  border: 1px dashed var(--acc); background: var(--acc-wash); color: var(--acc);
+  font: 500 12.5px var(--font-ui);
+}
+.needs:hover { background: var(--acc); color: var(--acc-fg); border-style: solid; }
+.pending-note {
+  display: flex; align-items: center; gap: 8px;
+  margin: 12px 0 0; color: var(--acc); font-size: 13px;
+}
+.nav-item .waiting { color: var(--acc); display: grid; }
+.with-btn { display: flex; gap: 8px; }
+.with-btn .input { flex: 1; min-width: 0; }

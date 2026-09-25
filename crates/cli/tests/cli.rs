@@ -61,6 +61,41 @@ fn project_resolution_by_linked_folder() {
 }
 
 #[test]
+fn init_new_and_ref() {
+    let (tmp, home) = seeded();
+    let proj = tmp.path().join("my-app");
+    std::fs::create_dir(&proj).unwrap();
+
+    let out = text(&wallenv(&home, &proj, &["init"]));
+    assert!(out.contains("Created project 'my-app'"), "{out}");
+    assert!(text(&wallenv(&home, &proj, &["init"])).contains("Already set up"));
+    assert_eq!(text(&wallenv(&home, &proj, &["which"])).trim(), "my-app");
+
+    // A project variable that reads a global's value under another name.
+    let r = wallenv(&home, &proj, &["ref", "OPENAI_API_KEY", "DEMO_KEY"]);
+    assert!(r.status.success(), "{}", text(&r));
+    assert!(!wallenv(&home, &proj, &["ref", "X", "NOPE"]).status.success());
+    let run = wallenv(&home, &proj, &["run", "--", "node", "-e", "console.log(process.env.OPENAI_API_KEY)"]);
+    assert!(String::from_utf8_lossy(&run.stdout).contains("[wallenv:"));
+
+    // Pending variables: declared by name, not injected, reported by ls and run.
+    let need = wallenv(&home, &proj, &["need", "STRIPE_KEY", "--note", "Stripe dashboard > API keys"]);
+    assert!(text(&need).contains("Declared 1 variable(s) in my-app"), "{}", text(&need));
+    assert!(text(&wallenv(&home, &proj, &["ls"])).contains("Waiting for a value"));
+    let run = wallenv(&home, &proj, &["run", "--", "node", "-e", "console.log(process.env.STRIPE_KEY === undefined)"]);
+    assert!(String::from_utf8_lossy(&run.stdout).contains("true"));
+    assert!(String::from_utf8_lossy(&run.stderr).contains("no value yet for STRIPE_KEY"));
+
+    // New by name only, then with a folder.
+    assert!(text(&wallenv(&home, tmp.path(), &["new", "empty"])).contains("Created project 'empty'"));
+    let other = tmp.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    assert!(wallenv(&home, tmp.path(), &["new", "other-app", "--path", other.to_str().unwrap()]).status.success());
+    assert_eq!(text(&wallenv(&home, &other, &["which"])).trim(), "other-app");
+    assert!(!wallenv(&home, tmp.path(), &["new", "x", "--path", "Z:/does/not/exist"]).status.success());
+}
+
+#[test]
 fn guard_blocks_env_dump_and_allows_normal_commands() {
     let tmp = tempfile::tempdir().unwrap();
     let hook = |cmd: &str| {

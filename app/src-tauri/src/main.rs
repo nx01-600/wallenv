@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
-use wallenv_core::{Error, Project, Store, VarSource, VaultData, claude, dotenv, model, resolve};
+use wallenv_core::{Error, Store, VarSource, VaultData, claude, dotenv, model, resolve};
 
 const CLIPBOARD_CLEAR_SECS: u64 = 30;
 
@@ -304,32 +304,58 @@ fn delete_global(state: State<'_, AppState>, name: String) -> Res<()> {
 
 // ---------- projects ----------
 
+/// Creates or edits a project. A new project can be given a name, a folder, or both; with
+/// only a folder, the folder's name becomes the project name. Returns the final name.
 #[tauri::command]
-fn save_project(state: State<'_, AppState>, original: Option<String>, name: String, note: String) -> Res<()> {
-    let name = name.trim().to_string();
-    if name.is_empty() {
-        return Err("The project needs a name.".into());
-    }
-    state.update(|d| {
-        match original {
-            Some(orig) => {
-                if !orig.eq_ignore_ascii_case(&name) && d.project(&name).is_some() {
-                    return Err(Error::Invalid(format!("a project named {name} already exists")));
-                }
-                let p = d.project_mut(&orig).ok_or_else(|| Error::Invalid(format!("project {orig} not found")))?;
-                p.name = name;
-                p.note = note.trim().to_string();
-            }
-            None => {
-                if d.project(&name).is_some() {
-                    return Err(Error::Invalid(format!("a project named {name} already exists")));
-                }
-                d.projects.push(Project { name, note: note.trim().to_string(), paths: vec![], vars: vec![] });
-            }
+fn save_project(
+    state: State<'_, AppState>,
+    original: Option<String>,
+    name: String,
+    note: String,
+    path: Option<String>,
+) -> Res<String> {
+    let path = path.map(|p| p.trim().trim_matches('"').to_string()).filter(|p| !p.is_empty());
+    if let Some(p) = &path {
+        if !std::path::Path::new(p).is_dir() {
+            return Err(format!("{p} is not a folder."));
         }
+    }
+    let mut name = name.trim().to_string();
+    if name.is_empty() {
+        name = path.as_deref().and_then(model::folder_name).ok_or("Give the project a name or choose a folder.")?;
+    }
+    let result = name.clone();
+    state.update(|d| {
+        let Some(orig) = original else {
+            if d.project(&name).is_some() {
+                return Err(Error::Invalid(format!("a project named {name} already exists")));
+            }
+            d.ensure_project(&name);
+            d.project_mut(&name).unwrap().note = note.trim().to_string();
+            if let Some(p) = &path {
+                d.link_folder(&name, p);
+            }
+            return Ok(());
+        };
+        if !orig.eq_ignore_ascii_case(&name) && d.project(&name).is_some() {
+            return Err(Error::Invalid(format!("a project named {name} already exists")));
+        }
+        let p = d.project_mut(&orig).ok_or_else(|| Error::Invalid(format!("project {orig} not found")))?;
+        p.name = name;
+        p.note = note.trim().to_string();
         d.projects.sort_by_key(|p| p.name.to_lowercase());
         Ok(())
-    })
+    })?;
+    Ok(result)
+}
+
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Res<Option<String>> {
+    let picked = app.dialog().file().set_title("Choose the project folder").blocking_pick_folder();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.display().to_string())),
+        None => Ok(None),
+    }
 }
 
 #[tauri::command]
@@ -402,12 +428,11 @@ async fn link_folder(app: AppHandle, state: State<'_, AppState>, project: String
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?.display().to_string();
-    let norm = resolve::normalize(&path);
     state.update(|d| {
-        for p in d.projects.iter_mut() {
-            p.paths.retain(|x| resolve::normalize(x) != norm);
+        if d.project(&project).is_none() {
+            return Err(Error::Invalid("project not found".into()));
         }
-        d.project_mut(&project).ok_or_else(|| Error::Invalid("project not found".into()))?.paths.push(path.clone());
+        d.link_folder(&project, &path);
         Ok(())
     })?;
     Ok(Some(path))
@@ -539,6 +564,7 @@ fn main() {
             save_var,
             delete_var,
             link_folder,
+            pick_folder,
             unlink_folder,
             import_text,
             import_file,

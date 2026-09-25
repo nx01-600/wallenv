@@ -34,6 +34,42 @@ enum Cmd {
     Projects,
     /// Show which project the current folder is linked to
     Which,
+    /// Create a project for the current folder (or --path) and link it. The name defaults to
+    /// the folder name
+    Init {
+        name: Option<String>,
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// Create a project by name, optionally linking a folder
+    New {
+        name: String,
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// Declare variables without a value; the user fills them in the wallenv app
+    Need {
+        #[arg(required = true)]
+        names: Vec<String>,
+        /// Target project (default: the project linked to this folder)
+        #[arg(short, long)]
+        project: Option<String>,
+        /// Declare them as globals even inside a linked folder
+        #[arg(long, conflicts_with = "project")]
+        global: bool,
+        /// What the value is or where to get it (shown to the user in the app)
+        #[arg(long, default_value = "")]
+        note: String,
+    },
+    /// Make a project variable point to a global (e.g. OPENAI_API_KEY -> DEEPSEEK_API_KEY)
+    Ref {
+        /// Variable name inside the project
+        name: String,
+        /// Existing global it reads its value from (default: same name)
+        global: Option<String>,
+        #[arg(short, long)]
+        project: Option<String>,
+    },
     /// Link the current folder (or --path) to a project, creating it if needed
     Link {
         project: String,
@@ -126,6 +162,10 @@ fn exec(cmd: Cmd) -> Result<ExitCode, Error> {
             let data = store.load()?;
             let project = pick_project(&data, project.as_deref())?;
             let env = resolve::build_env(&data, project)?;
+            let missing: Vec<String> = resolve::pending(&data, project).into_iter().map(|(n, _)| n).collect();
+            if !missing.is_empty() {
+                eprintln!("wallenv: no value yet for {}. Add them in the wallenv app.", missing.join(", "));
+            }
             drop(data);
             // Ctrl+C reaches the child directly (same console); we only wait for it to exit.
             let _ = ctrlc::set_handler(|| {});
@@ -140,13 +180,35 @@ fn exec(cmd: Cmd) -> Result<ExitCode, Error> {
                 Some(p) => println!("Project: {}", p.name),
                 None => println!("Project: (none linked to this folder; globals only)"),
             }
-            if env.is_empty() {
+            let missing = resolve::pending(&data, project);
+            if env.is_empty() && missing.is_empty() {
                 println!("No variables yet. Add them in the wallenv app or with `wallenv add NAME`.");
             }
-            let width = env.iter().map(|e| e.name.len()).max().unwrap_or(0);
+            let width = env.iter().map(|e| e.name.len()).chain(missing.iter().map(|m| m.0.len())).max().unwrap_or(0);
             for e in &env {
                 let note = note_for(&data, project, &e.name);
                 println!("  {:width$}  {:<8} {}", e.name, e.origin, note);
+            }
+            if !missing.is_empty() {
+                println!("Waiting for a value (the user fills these in the wallenv app):");
+                for (name, origin) in &missing {
+                    println!("  {:width$}  {:<8} {}", name, origin, note_for(&data, project, name));
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Need { names, project, global, note } => {
+            if let Some(bad) = names.iter().find(|n| !model::valid_name(n)) {
+                return Err(Error::Invalid(format!("'{bad}' is not a valid variable name")));
+            }
+            let data = store.load()?;
+            let target = if global { None } else { pick_project(&data, project.as_deref())?.map(|p| p.name.clone()) };
+            drop(data);
+            let (added, skipped) = store.update(|d| Ok(d.add_pending(target.as_deref(), &names, &note)))?;
+            let place = target.as_deref().unwrap_or("globals");
+            println!("Declared {added} variable(s) in {place} without a value{}.", if skipped > 0 { format!(" ({skipped} already existed)") } else { String::new() });
+            if added > 0 {
+                println!("Ask the user to fill them in the wallenv app: {}", names.join(", "));
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -171,27 +233,60 @@ fn exec(cmd: Cmd) -> Result<ExitCode, Error> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Link { project, path } => {
-            let path = absolute(path.unwrap_or_else(cwd));
-            let shown = path.display().to_string();
-            let created = store.update(|d| {
-                let created = d.project(&project).is_none();
-                if created {
-                    d.projects.push(Project { name: project.clone(), note: String::new(), paths: vec![], vars: vec![] });
-                }
-                let norm = resolve::normalize(&shown);
-                for p in d.projects.iter_mut() {
-                    p.paths.retain(|x| resolve::normalize(x) != norm);
-                }
-                d.project_mut(&project).unwrap().paths.push(shown.clone());
-                Ok(created)
-            })?;
-            if created {
-                println!("Created project '{project}'.");
+        Cmd::Init { name, path } => {
+            let dir = absolute(path.unwrap_or_else(cwd));
+            if !dir.is_dir() {
+                return Err(Error::Invalid(format!("{} is not a folder", dir.display())));
             }
-            println!("Linked {shown} -> {project}");
+            let shown = dir.display().to_string();
+            let data = store.load()?;
+            if let Some(existing) = resolve::project_for_dir(&data, &dir) {
+                let same_folder = existing.paths.iter().any(|p| resolve::normalize(p) == resolve::normalize(&shown));
+                if same_folder && name.as_deref().is_none_or(|n| n.eq_ignore_ascii_case(&existing.name)) {
+                    println!("Already set up: {shown} -> {}", existing.name);
+                    return Ok(ExitCode::SUCCESS);
+                }
+            }
+            let name = match name {
+                Some(n) => n,
+                None => model::folder_name(&shown).ok_or_else(|| Error::Invalid("give the project a name".into()))?,
+            };
+            link_and_report(&store, &name, &shown)
+        }
+        Cmd::New { name, path } => {
+            match path {
+                Some(p) => {
+                    let dir = absolute(p);
+                    if !dir.is_dir() {
+                        return Err(Error::Invalid(format!("{} is not a folder", dir.display())));
+                    }
+                    link_and_report(&store, &name, &dir.display().to_string())
+                }
+                None => {
+                    let created = store.update(|d| Ok(d.ensure_project(&name)))?;
+                    println!("{}", if created { format!("Created project '{name}'.") } else { format!("Project '{name}' already exists.") });
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+        }
+        Cmd::Ref { name, global, project } => {
+            if !model::valid_name(&name) {
+                return Err(Error::Invalid(format!("'{name}' is not a valid variable name")));
+            }
+            let global = global.unwrap_or_else(|| name.clone());
+            let data = store.load()?;
+            let target = pick_project(&data, project.as_deref())?
+                .map(|p| p.name.clone())
+                .ok_or_else(|| Error::Invalid("no project linked to this folder; run `wallenv init` or pass -p".into()))?;
+            if data.global(&global).is_none() {
+                return Err(Error::Invalid(format!("there is no global named {global} (see `wallenv ls`)")));
+            }
+            drop(data);
+            store.update(|d| Ok(d.set_project_var(&target, &name, VarSource::Ref { global: global.clone() })))?;
+            println!("{target}: {name} -> {global}");
             Ok(ExitCode::SUCCESS)
         }
+        Cmd::Link { project, path } => link_and_report(&store, &project, &absolute(path.unwrap_or_else(cwd)).display().to_string()),
         Cmd::Unlink { path } => {
             let norm = resolve::normalize(&absolute(path.unwrap_or_else(cwd)).to_string_lossy());
             let removed = store.update(|d| {
@@ -353,6 +448,15 @@ fn exec(cmd: Cmd) -> Result<ExitCode, Error> {
             }
         }
     }
+}
+
+fn link_and_report(store: &Store, project: &str, path: &str) -> Result<ExitCode, Error> {
+    let created = store.update(|d| Ok(d.link_folder(project, path)))?;
+    if created {
+        println!("Created project '{project}'.");
+    }
+    println!("Linked {path} -> {project}");
+    Ok(ExitCode::SUCCESS)
 }
 
 fn note_for(data: &VaultData, project: Option<&Project>, name: &str) -> String {

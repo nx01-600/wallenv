@@ -25,6 +25,7 @@ const data = {
         { name: 'OPENAI_API_KEY', kind: 'ref', global: 'DEEPSEEK_API_KEY', note: 'OpenAI-compatible SDK', updated: now, length: 35, broken: false },
         { name: 'SUPABASE_SERVICE_ROLE_KEY', kind: 'value', global: null, note: 'Server only', updated: now, length: 60, broken: false },
         { name: 'TWILIO_AUTH_TOKEN', kind: 'value', global: null, note: '', updated: now, length: 32, broken: false },
+        { name: 'STRIPE_SECRET_KEY', kind: 'value', global: null, note: 'Stripe dashboard > Developers > API keys', updated: now, length: 0, broken: false },
       ],
     },
     { name: 'moregria', note: '', paths: [], vars: [] },
@@ -47,6 +48,8 @@ export async function invoke(cmd, args = {}) {
       return values[key] ?? 'demo-value';
     }
     case 'copy_value': return 30;
+    case 'pick_folder': return 'C:\\Users\\demo\\proyectos\\new-app';
+    case 'save_project': return args.name || (args.path ?? '').split(/[\\/]/).pop();
     case 'save_global':
       if (!args.input.original && data.globals.some((g) => g.name === args.input.name)) throw `${args.input.name} already exists in globals`;
       return null;

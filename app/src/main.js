@@ -140,6 +140,7 @@ function renderSidebar() {
         <button class="nav-item" data-view="project" data-name="${esc(p.name)}" type="button" title="${esc(p.paths.join('\n'))}">
           ${icon('folder')}<span class="nav-label">${esc(p.name)}</span>
           ${p.paths.length ? `<span class="linked" title="Linked to ${p.paths.length} folder(s)">${icon('link', 13)}</span>` : ''}
+          ${p.vars.some((v) => v.length === 0 && !v.broken) ? `<span class="waiting" title="Variables waiting for a value">${icon('warning', 13)}</span>` : ''}
           <span class="count">${p.vars.length || ''}</span>
         </button>`).join('')
     : '<p class="empty-note">No projects yet.</p>';
@@ -166,6 +167,8 @@ function dots(length) {
 
 function row({ project, name, length, note, tags, refGlobal, broken, usedBy, origin }, i) {
   const k = keyOf(project, name);
+  // Declared without a value (by Claude or `wallenv need`): waiting for the user.
+  const pending = length === 0 && !broken;
   return `
     <div class="row" data-key="${esc(k)}" data-project="${esc(project ?? '')}" data-name="${esc(name)}">
       <div class="c-name">
@@ -173,15 +176,17 @@ function row({ project, name, length, note, tags, refGlobal, broken, usedBy, ori
         ${refGlobal ? `<div class="ref ${broken ? 'broken' : ''}">${icon('arrowRight', 12)}${esc(refGlobal)}${broken ? ' (missing)' : ''}</div>` : ''}
         ${origin ? `<div class="origin">${esc(origin)}</div>` : ''}
       </div>
-      <div class="c-value">${dots(length)}</div>
+      <div class="c-value">${pending
+        ? `<button class="needs" data-act="edit" type="button" title="Add the value">${icon('plus', 13)}Needs a value</button>`
+        : dots(length)}</div>
       <div class="c-note">
         ${note ? `<div class="note" title="${esc(note)}">${esc(note)}</div>` : ''}
         ${tags?.length ? `<div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
         ${usedBy?.length ? `<div class="used">Used by ${esc(usedBy.join(', '))}</div>` : ''}
       </div>
-      <div class="c-actions">
+      <div class="c-actions">${pending ? '' : `
         <button class="icon-btn" data-act="reveal" title="Reveal for 10 s" aria-label="Reveal ${esc(name)}" type="button">${icon('eye')}</button>
-        <button class="icon-btn" data-act="copy" title="Copy (clipboard clears in 30 s)" aria-label="Copy ${esc(name)}" type="button">${icon('copy')}</button>
+        <button class="icon-btn" data-act="copy" title="Copy (clipboard clears in 30 s)" aria-label="Copy ${esc(name)}" type="button">${icon('copy')}</button>`}
         <button class="icon-btn" data-act="edit" title="Edit" aria-label="Edit ${esc(name)}" type="button">${icon('pencil')}</button>
       </div>
     </div>`;
@@ -191,6 +196,10 @@ const globalRow = (g, i, origin) => row({ project: null, name: g.name, length: g
 const varRow = (p, v, i, origin) => row({ project: p.name, name: v.name, length: v.length, note: v.note, refGlobal: v.global, broken: v.broken, origin }, i);
 
 // ---------- views ----------
+
+const pendingNotice = (n) => n
+  ? `<p class="pending-note">${icon('warning', 14)}${n === 1 ? '1 variable needs' : `${n} variables need`} a value. Programs run without ${n === 1 ? 'it' : 'them'} until you add ${n === 1 ? 'it' : 'them'}.</p>`
+  : '';
 
 function renderMain() {
   const main = $('#main');
@@ -211,7 +220,8 @@ function globalsView() {
         <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>` : ''}
       </div>
     </div>
-    <p class="view-sub">Available in every folder and project. <code>wallenv run</code> injects them everywhere.</p>`;
+    <p class="view-sub">Available in every folder and project. <code>wallenv run</code> injects them everywhere.</p>
+    ${pendingNotice(globals.filter((g) => g.length === 0).length)}`;
   if (!globals.length) {
     return `<div class="view">${head}
       <div class="empty">
@@ -239,6 +249,7 @@ function projectView(p) {
       </div>
     </div>
     ${p.note ? `<p class="view-sub">${esc(p.note)}</p>` : ''}
+    ${pendingNotice(p.vars.filter((v) => v.length === 0 && !v.broken).length)}
     <div class="paths">
       ${p.paths.map((path) => `<span class="path" title="${esc(path)}"><span>${esc(path)}</span><button class="icon-btn" data-act="unlink" data-path="${esc(path)}" aria-label="Unlink folder" title="Unlink" type="button">${icon('x', 13)}</button></span>`).join('')}
       <button class="path path-add" data-act="link" type="button">${icon('folderPlus', 14)}Link folder</button>
@@ -419,8 +430,8 @@ function editVar({ project = null, name = null } = {}) {
         <select id="f-global" name="global" class="select mono">${globalsOptions}</select>
         <span class="hint">Exposes that global's value under the name above, e.g. OPENAI_API_KEY → DEEPSEEK_API_KEY.</span>
       </div>
-      <div data-for="value" ${kind === 'value' ? '' : 'hidden'}>${valueField(editing && kind === 'value')}</div>
-    ` : valueField(editing)}
+      <div data-for="value" ${kind === 'value' ? '' : 'hidden'}>${valueField(editing && kind === 'value' && v?.length > 0)}</div>
+    ` : valueField(editing && g?.length > 0)}
     <div class="field">
       <label for="f-note">Note</label>
       <input id="f-note" name="note" class="input" value="${esc((g ?? v)?.note ?? '')}" placeholder="What it is, where it came from">
@@ -436,7 +447,9 @@ function editVar({ project = null, name = null } = {}) {
     <button class="btn btn-ghost" data-act="close" type="button">Cancel</button>
     <button class="btn btn-primary" type="submit">${editing ? 'Save' : 'Add'}</button>`;
 
-  openDrawer(drawerShell(editing ? 'Edit variable' : project ? `New variable` : 'New global', body, foot), async (form) => {
+  const isPending = editing && (g ?? v)?.length === 0 && !v?.broken;
+  const title = isPending ? 'Add the value' : editing ? 'Edit variable' : project ? 'New variable' : 'New global';
+  openDrawer(drawerShell(title, body, foot), async (form) => {
     const f = new FormData(form);
     const value = f.get('value') || null;
     if (project) {
@@ -456,6 +469,7 @@ function editVar({ project = null, name = null } = {}) {
   });
 
   const drawer = $('#drawer');
+  if (isPending) $('#f-value', drawer)?.focus();
   $('#f-name', drawer).addEventListener('input', (e) => {
     const pos = e.target.selectionStart;
     e.target.value = normalizeName(e.target.value);
@@ -486,15 +500,23 @@ function editVar({ project = null, name = null } = {}) {
 function editProject(name = null) {
   const p = name ? findProject(name) : null;
   const body = `
+    ${p ? '' : `
+      <div class="field">
+        <label for="f-ppath">Folder</label>
+        <div class="with-btn">
+          <input id="f-ppath" name="path" class="input mono" placeholder="C:\\Users\\you\\projects\\my-app" spellcheck="false" autofocus>
+          <button class="btn" data-act="pick-folder" type="button">${icon('folder')}Browse…</button>
+        </div>
+        <span class="hint">Optional. Paste a path or browse; <code>wallenv run</code> inside it picks this project.</span>
+      </div>`}
     <div class="field">
       <label for="f-pname">Name</label>
-      <input id="f-pname" name="name" class="input" value="${esc(p?.name ?? '')}" required autofocus placeholder="my-app">
+      <input id="f-pname" name="name" class="input" value="${esc(p?.name ?? '')}" ${p ? 'required autofocus' : ''} placeholder="${p ? 'my-app' : 'Defaults to the folder name'}">
     </div>
     <div class="field">
       <label for="f-pnote">Note</label>
       <input id="f-pnote" name="note" class="input" value="${esc(p?.note ?? '')}" placeholder="Optional">
-    </div>
-    ${p ? '' : '<p class="hint">After creating it, link its folder: <code>wallenv run</code> inside that folder picks this project automatically.</p>'}`;
+    </div>`;
   const foot = `
     ${p ? '<button class="btn btn-danger" data-act="delete" type="button">Delete project</button>' : ''}
     <span class="spacer"></span>
@@ -502,15 +524,33 @@ function editProject(name = null) {
     <button class="btn btn-primary" type="submit">${p ? 'Save' : 'Create'}</button>`;
   openDrawer(drawerShell(p ? 'Edit project' : 'New project', body, foot), async (form) => {
     const f = new FormData(form);
-    const newName = String(f.get('name')).trim();
-    await call('save_project', { original: name, name: newName, note: f.get('note') || '' }, { quiet: true });
+    const newName = await call('save_project', {
+      original: name, name: String(f.get('name') || '').trim(), note: f.get('note') || '', path: f.get('path') || null,
+    }, { quiet: true });
     closeDrawer();
+    if (!name) toast(f.get('path') ? `Created ${newName} and linked its folder.` : `Created ${newName}.`);
     state.view = { type: 'project', name: newName };
     state.query = '';
     $('#search').value = '';
     await refresh();
   });
-  $('[data-act="delete"]', $('#drawer'))?.addEventListener('click', async () => {
+  const drawer = $('#drawer');
+  const pathInput = $('#f-ppath', drawer);
+  const nameInput = $('#f-pname', drawer);
+  // Suggest the folder name until the user types a name of their own.
+  const suggest = () => {
+    if (!pathInput || nameInput.dataset.touched) return;
+    const parts = pathInput.value.trim().replace(/^"|"$/g, '').split(/[\\/]+/).filter(Boolean);
+    const last = parts[parts.length - 1] ?? '';
+    nameInput.value = last.endsWith(':') ? '' : last;
+  };
+  nameInput.addEventListener('input', () => { nameInput.dataset.touched = nameInput.value ? '1' : ''; });
+  pathInput?.addEventListener('input', suggest);
+  $('[data-act="pick-folder"]', drawer)?.addEventListener('click', async () => {
+    const picked = await call('pick_folder');
+    if (picked) { pathInput.value = picked; suggest(); }
+  });
+  $('[data-act="delete"]', drawer)?.addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: `Delete ${name}?`,
       body: `Its ${p.vars.length} variable(s) and folder links are removed. Globals are not touched.`,
