@@ -13,7 +13,8 @@ name without ever seeing their values.
   `[wallenv:NAME]`. A Claude Code hook blocks the usual ways a value could leak into the
   conversation.
 - **Light.** It is a native Rust binary plus a Tauri window (WebView2). Nothing runs in the
-  background, and the command line starts in a few milliseconds.
+  background. With the window open it uses about 110 MB (WebView2 renders without the GPU),
+  and each CLI call uses about 8 MB for a fraction of a second.
 
 ## Install
 
