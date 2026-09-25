@@ -1,0 +1,703 @@
+import { icon } from './icons.js';
+
+// Inside Tauri we talk to Rust; in a plain browser (design previews) a fake backend is used.
+const invoke = window.__TAURI__
+  ? window.__TAURI__.core.invoke
+  : (await import('./mock.js')).invoke;
+
+const REVEAL_MS = 10_000;
+const IDLE_LOCK_MS = 10 * 60_000;
+
+const state = {
+  data: null,
+  view: { type: 'globals' },
+  query: '',
+  revealed: new Map(), // key -> timeout id
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const keyOf = (project, name) => `${project ?? ''}::${name}`;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function hydrateIcons(root = document) {
+  root.querySelectorAll('[data-icon]').forEach((el) => {
+    if (!el.firstChild) el.innerHTML = icon(el.dataset.icon);
+  });
+}
+
+// ---------- toasts and dialogs ----------
+
+function toast(message, kind = 'ok') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind === 'err' ? 'err' : ''}`;
+  el.innerHTML = `${icon(kind === 'err' ? 'x' : 'check')}<span>${esc(message)}</span>`;
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3200);
+}
+
+async function call(cmd, args, { quiet = false } = {}) {
+  try {
+    return await invoke(cmd, args);
+  } catch (e) {
+    if (!quiet) toast(String(e), 'err');
+    throw e;
+  }
+}
+
+function confirmDialog({ title, body, confirm = 'Confirm', danger = false }) {
+  return new Promise((resolve) => {
+    const dlg = $('#dialog');
+    dlg.innerHTML = `
+      <div class="dialog-box">
+        <h2>${esc(title)}</h2>
+        <p>${esc(body)}</p>
+        <div class="btns">
+          <button class="btn btn-ghost" data-a="no" type="button">Cancel</button>
+          <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-a="yes" type="button">${esc(confirm)}</button>
+        </div>
+      </div>`;
+    dlg.hidden = false;
+    const done = (v) => { dlg.hidden = true; dlg.innerHTML = ''; document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    document.addEventListener('keydown', onKey, true);
+    dlg.onclick = (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a) done(a === 'yes');
+      else if (e.target === dlg) done(false);
+    };
+    $('[data-a="yes"]', dlg).focus();
+  });
+}
+
+// ---------- lock / unlock ----------
+
+async function unlock() {
+  const btn = $('#unlock-btn');
+  const status = $('#lock-status');
+  btn.disabled = true;
+  status.className = 'lock-status';
+  status.textContent = 'Waiting for Windows Hello…';
+  try {
+    const outcome = await invoke('unlock');
+    if (outcome === 'verified' || outcome === 'unavailable') {
+      await refresh();
+      $('#lock').hidden = true;
+      $('#app').hidden = false;
+      status.textContent = '';
+      if (outcome === 'unavailable') toast('Windows Hello is not set up. The vault is still protected by your Windows account.');
+      $('#search').focus();
+    } else {
+      status.textContent = outcome === 'canceled' ? 'Canceled. Try again when ready.' : 'Verification failed.';
+      status.className = 'lock-status err';
+    }
+  } catch (e) {
+    status.textContent = String(e);
+    status.className = 'lock-status err';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function lock() {
+  await invoke('lock');
+  state.data = null;
+  state.revealed.forEach(clearTimeout);
+  state.revealed.clear();
+  closeDrawer();
+  $('#main').innerHTML = '';
+  $('#app').hidden = true;
+  $('#lock').hidden = false;
+  $('#lock-status').textContent = '';
+  $('#unlock-btn').focus();
+}
+
+let idleTimer;
+function resetIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (state.data) lock(); }, IDLE_LOCK_MS);
+}
+
+// ---------- data ----------
+
+async function refresh() {
+  state.data = await call('get_state');
+  if (state.view.type === 'project' && !findProject(state.view.name)) state.view = { type: 'globals' };
+  renderSidebar();
+  renderMain();
+}
+
+const findProject = (name) => state.data.projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+
+// ---------- sidebar ----------
+
+function renderSidebar() {
+  const { globals, projects } = state.data;
+  $('#count-globals').textContent = globals.length || '';
+  const list = $('#project-list');
+  list.innerHTML = projects.length
+    ? projects.map((p) => `
+        <button class="nav-item" data-view="project" data-name="${esc(p.name)}" type="button" title="${esc(p.paths.join('\n'))}">
+          ${icon('folder')}<span class="nav-label">${esc(p.name)}</span>
+          ${p.paths.length ? '<span class="linked" title="Linked to a folder"></span>' : ''}
+          <span class="count">${p.vars.length || ''}</span>
+        </button>`).join('')
+    : '<p class="empty-note">No projects yet.</p>';
+  markActive();
+}
+
+function markActive() {
+  document.querySelectorAll('.nav .nav-item').forEach((el) => {
+    const v = state.view;
+    const on = !state.query && (
+      (v.type === 'globals' && el.dataset.view === 'globals') ||
+      (v.type === 'project' && el.dataset.view === 'project' && el.dataset.name === v.name));
+    el.classList.toggle('active', on);
+  });
+}
+
+// ---------- rows ----------
+
+function dots(length) {
+  // One dot per two characters, so keys of different lengths have different shapes.
+  const n = Math.max(1, Math.min(Math.ceil(length / 2), 26));
+  return `<span class="dots ${length > 52 ? 'more' : ''}" title="${length} characters" aria-label="hidden value, ${length} characters">${'•'.repeat(n)}</span>`;
+}
+
+function row({ project, name, length, note, tags, refGlobal, broken, usedBy, origin }, i) {
+  const k = keyOf(project, name);
+  return `
+    <div class="row" style="--n:${Math.min(i, 24)}" data-key="${esc(k)}" data-project="${esc(project ?? '')}" data-name="${esc(name)}">
+      <div class="c-name">
+        <div class="name" title="${esc(name)}">${esc(name)}</div>
+        ${refGlobal ? `<div class="ref ${broken ? 'broken' : ''}">${icon('arrowRight', 12)}${esc(refGlobal)}${broken ? ' (missing)' : ''}</div>` : ''}
+        ${origin ? `<div class="origin">${esc(origin)}</div>` : ''}
+      </div>
+      <div class="c-value">${dots(length)}</div>
+      <div class="c-note">
+        ${note ? `<div class="note" title="${esc(note)}">${esc(note)}</div>` : ''}
+        ${tags?.length ? `<div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+        ${usedBy?.length ? `<div class="used">Used by ${esc(usedBy.join(', '))}</div>` : ''}
+      </div>
+      <div class="c-actions">
+        <button class="icon-btn" data-act="reveal" title="Reveal for 10 s" aria-label="Reveal ${esc(name)}" type="button">${icon('eye')}</button>
+        <button class="icon-btn" data-act="copy" title="Copy (clipboard clears in 30 s)" aria-label="Copy ${esc(name)}" type="button">${icon('copy')}</button>
+        <button class="icon-btn" data-act="edit" title="Edit" aria-label="Edit ${esc(name)}" type="button">${icon('pencil')}</button>
+      </div>
+    </div>`;
+}
+
+const globalRow = (g, i, origin) => row({ project: null, name: g.name, length: g.length, note: g.note, tags: g.tags, usedBy: g.used_by, origin }, i);
+const varRow = (p, v, i, origin) => row({ project: p.name, name: v.name, length: v.length, note: v.note, refGlobal: v.global, broken: v.broken, origin }, i);
+
+// ---------- views ----------
+
+function renderMain() {
+  const main = $('#main');
+  if (state.query) main.innerHTML = searchView();
+  else if (state.view.type === 'project') main.innerHTML = projectView(findProject(state.view.name));
+  else main.innerHTML = globalsView();
+  hydrateIcons(main);
+  markActive();
+}
+
+function globalsView() {
+  const { globals } = state.data;
+  const head = `
+    <div class="view-head">
+      <h1 class="view-title">Globals</h1>
+      <div class="view-actions">${globals.length ? `
+        <button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
+        <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>` : ''}
+      </div>
+    </div>
+    <p class="view-sub">Available in every folder and project. <code>wallenv run</code> injects them everywhere.</p>`;
+  if (!globals.length) {
+    return `<div class="view">${head}
+      <div class="empty">
+        <h3>Nothing in the vault yet.</h3>
+        <p>Add the keys you reuse everywhere, like <code>DEEPSEEK_API_KEY</code>, or bring in an existing .env file.</p>
+        <div class="btns">
+          <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>
+          <button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
+        </div>
+      </div></div>`;
+  }
+  return `<div class="view">${head}<div class="ledger">${globals.map((g, i) => globalRow(g, i)).join('')}</div></div>`;
+}
+
+function projectView(p) {
+  const empty = !p.vars.length;
+  const head = `
+    <div class="view-head">
+      <h1 class="view-title" title="${esc(p.name)}">${esc(p.name)}</h1>
+      <div class="view-actions">
+        <button class="icon-btn" data-act="edit-project" title="Rename or delete project" aria-label="Edit project" type="button">${icon('pencil')}</button>
+        ${empty ? '' : `<button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
+        <button class="btn" data-act="envfile" type="button" title="Write a real .env file (only for tools that need one)">${icon('file')}Generate .env</button>
+        <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>`}
+      </div>
+    </div>
+    ${p.note ? `<p class="view-sub">${esc(p.note)}</p>` : ''}
+    <div class="paths">
+      ${p.paths.map((path) => `<span class="path" title="${esc(path)}"><span>${esc(path)}</span><button class="icon-btn" data-act="unlink" data-path="${esc(path)}" aria-label="Unlink folder" title="Unlink" type="button">${icon('x', 13)}</button></span>`).join('')}
+      <button class="path path-add" data-act="link" type="button">${icon('folderPlus', 14)}Link folder</button>
+    </div>`;
+  if (!p.vars.length) {
+    return `<div class="view">${head}
+      <div class="empty">
+        <h3>No variables of its own.</h3>
+        <p>All ${state.data.globals.length} globals are already injected here. Add variables only this project uses, or reuse a global under another name.</p>
+        <div class="btns">
+          <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>
+          <button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
+        </div>
+      </div></div>`;
+  }
+  return `<div class="view">${head}<div class="ledger">${p.vars.map((v, i) => varRow(p, v, i)).join('')}</div></div>`;
+}
+
+function searchView() {
+  const q = state.query.toLowerCase();
+  const hit = (...fields) => fields.flat().some((f) => f && String(f).toLowerCase().includes(q));
+  const globals = state.data.globals.filter((g) => hit(g.name, g.note, g.tags));
+  const groups = state.data.projects
+    .map((p) => ({ p, vars: hit(p.name) ? p.vars : p.vars.filter((v) => hit(v.name, v.note, v.global)), match: hit(p.name) }))
+    .filter((g) => g.vars.length || g.match);
+  let i = 0;
+  const parts = [];
+  if (globals.length) {
+    parts.push(`<section class="ledger-group"><h2>Globals <small>${globals.length}</small></h2><div class="ledger">${globals.map((g) => globalRow(g, i++)).join('')}</div></section>`);
+  }
+  for (const { p, vars } of groups) {
+    parts.push(`<section class="ledger-group"><h2><button class="goto" data-act="goto" data-name="${esc(p.name)}" type="button" title="Open project">${esc(p.name)}</button><small>${vars.length}</small></h2>
+      <div class="ledger">${vars.map((v) => varRow(p, v, i++)).join('')}</div></section>`);
+  }
+  return `<div class="view">
+    <div class="view-head"><h1 class="view-title"><em>Search</em> ${esc(state.query)}</h1></div>
+    ${parts.length ? parts.join('') : `<div class="empty"><h3>No matches.</h3><p>Nothing named or noted like “${esc(state.query)}”.</p></div>`}
+  </div>`;
+}
+
+// ---------- reveal / copy ----------
+
+const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789+/=_-';
+
+function scramble(el, value) {
+  if (reduceMotion) { el.textContent = value; return; }
+  const start = performance.now();
+  const dur = 350;
+  const shown = value.slice(0, 64);
+  const frame = (t) => {
+    const p = Math.min((t - start) / dur, 1);
+    const fixed = Math.floor(p * shown.length);
+    let out = shown.slice(0, fixed);
+    for (let j = fixed; j < shown.length; j++) out += CHARSET[(Math.random() * CHARSET.length) | 0];
+    el.textContent = p < 1 ? out : value;
+    if (p < 1 && el.isConnected) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+async function reveal(rowEl) {
+  const k = rowEl.dataset.key;
+  const cell = $('.c-value', rowEl);
+  const btn = $('[data-act="reveal"]', rowEl);
+  if (state.revealed.has(k)) return hide(rowEl);
+  const project = rowEl.dataset.project || null;
+  const value = await call('reveal', { project, name: rowEl.dataset.name });
+  cell.innerHTML = '<span class="plain"></span>';
+  const plain = $('.plain', cell);
+  plain.title = value;
+  scramble(plain, value);
+  btn.innerHTML = icon('eyeOff');
+  btn.classList.add('on');
+  state.revealed.set(k, setTimeout(() => hide(rowEl), REVEAL_MS));
+}
+
+function hide(rowEl) {
+  const k = rowEl.dataset.key;
+  clearTimeout(state.revealed.get(k));
+  state.revealed.delete(k);
+  const live = document.querySelector(`.row[data-key="${CSS.escape(k)}"]`);
+  if (!live) return;
+  const len = $('.dots', live) ? null : ($('.plain', live)?.title.length ?? 0);
+  if (len !== null) $('.c-value', live).innerHTML = dots(len);
+  const btn = $('[data-act="reveal"]', live);
+  btn.innerHTML = icon('eye');
+  btn.classList.remove('on');
+}
+
+async function copy(rowEl) {
+  const secs = await call('copy_value', { project: rowEl.dataset.project || null, name: rowEl.dataset.name });
+  toast(`${rowEl.dataset.name} copied. Clipboard clears in ${secs} s.`);
+}
+
+// ---------- drawer ----------
+
+function openDrawer(html, onSubmit) {
+  const drawer = $('#drawer');
+  drawer.innerHTML = html;
+  hydrateIcons(drawer);
+  drawer.hidden = false;
+  $('#scrim').hidden = false;
+  const form = $('form', drawer);
+  if (form && onSubmit) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submit = $('[type="submit"]', form);
+      submit.disabled = true;
+      try { await onSubmit(form); } catch { /* toast already shown */ } finally { submit.disabled = false; }
+    });
+  }
+  ($('[autofocus]', drawer) || $('input, textarea, button', drawer))?.focus();
+}
+
+function closeDrawer() {
+  $('#drawer').hidden = true;
+  $('#drawer').innerHTML = '';
+  $('#scrim').hidden = true;
+}
+
+const drawerShell = (title, body, foot) => `
+  <form autocomplete="off">
+    <div class="drawer-head"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close" type="button" aria-label="Close">${icon('x')}</button></div>
+    <div class="drawer-body">${body}</div>
+    <div class="drawer-foot">${foot}</div>
+  </form>`;
+
+const normalizeName = (s) => s.toUpperCase().replace(/[\s-]+/g, '_').replace(/[^A-Z0-9_]/g, '');
+
+function valueField(editing) {
+  return `
+    <div class="field">
+      <label for="f-value">Value</label>
+      <div class="value-wrap">
+        <textarea id="f-value" name="value" class="textarea mono masked" rows="3" spellcheck="false" ${editing ? 'placeholder="Leave empty to keep the current value"' : 'required'}></textarea>
+        <button class="icon-btn" data-act="toggle-mask" type="button" aria-label="Show value" title="Show while typing">${icon('eye')}</button>
+      </div>
+    </div>`;
+}
+
+function editVar({ project = null, name = null } = {}) {
+  const editing = name !== null;
+  const g = !project && editing ? state.data.globals.find((x) => x.name === name) : null;
+  const p = project ? findProject(project) : null;
+  const v = p && editing ? p.vars.find((x) => x.name === name) : null;
+  const kind = v?.kind ?? 'value';
+  const globalsOptions = state.data.globals.map((x) => `<option value="${esc(x.name)}" ${v?.global === x.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+
+  const body = `
+    <div class="field">
+      <label for="f-name">Name</label>
+      <input id="f-name" name="name" class="input mono" value="${esc(name ?? '')}" required autofocus spellcheck="false" placeholder="DEEPSEEK_API_KEY">
+      <span class="hint">${project ? `Only for ${esc(project)}.` : 'Global: available in every project.'}</span>
+    </div>
+    ${project ? `
+      <div class="field">
+        <span class="label">Source</span>
+        <div class="seg" role="radiogroup">
+          <button type="button" data-kind="value" class="${kind === 'value' ? 'on' : ''}">Own value</button>
+          <button type="button" data-kind="ref" class="${kind === 'ref' ? 'on' : ''}" ${state.data.globals.length ? '' : 'disabled'}>Use a global</button>
+        </div>
+        <input type="hidden" name="kind" value="${kind}">
+      </div>
+      <div class="field" data-for="ref" ${kind === 'ref' ? '' : 'hidden'}>
+        <label for="f-global">Global</label>
+        <select id="f-global" name="global" class="select mono">${globalsOptions}</select>
+        <span class="hint">Exposes that global's value under the name above, e.g. OPENAI_API_KEY → DEEPSEEK_API_KEY.</span>
+      </div>
+      <div data-for="value" ${kind === 'value' ? '' : 'hidden'}>${valueField(editing && kind === 'value')}</div>
+    ` : valueField(editing)}
+    <div class="field">
+      <label for="f-note">Note</label>
+      <input id="f-note" name="note" class="input" value="${esc((g ?? v)?.note ?? '')}" placeholder="What it is, where it came from">
+    </div>
+    ${project ? '' : `
+      <div class="field">
+        <label for="f-tags">Tags</label>
+        <input id="f-tags" name="tags" class="input" value="${esc(g?.tags?.join(', ') ?? '')}" placeholder="ai, supabase, personal">
+      </div>`}`;
+  const foot = `
+    ${editing ? '<button class="btn btn-danger" data-act="delete" type="button">Delete</button>' : ''}
+    <span class="spacer"></span>
+    <button class="btn btn-ghost" data-act="close" type="button">Cancel</button>
+    <button class="btn btn-primary" type="submit">${editing ? 'Save' : 'Add'}</button>`;
+
+  openDrawer(drawerShell(editing ? 'Edit variable' : project ? `New variable` : 'New global', body, foot), async (form) => {
+    const f = new FormData(form);
+    const value = f.get('value') || null;
+    if (project) {
+      await call('save_var', { input: {
+        project, original: name, name: f.get('name'), kind: f.get('kind'),
+        value, global: f.get('global') || null, note: f.get('note') || '',
+      } });
+    } else {
+      await call('save_global', { input: {
+        original: name, name: f.get('name'), value, note: f.get('note') || '',
+        tags: String(f.get('tags') || '').split(',').map((t) => t.trim()).filter(Boolean),
+      } });
+    }
+    closeDrawer();
+    toast(`${f.get('name')} saved.`);
+    await refresh();
+  });
+
+  const drawer = $('#drawer');
+  $('#f-name', drawer).addEventListener('input', (e) => {
+    const pos = e.target.selectionStart;
+    e.target.value = normalizeName(e.target.value);
+    e.target.setSelectionRange(pos, pos);
+  });
+  drawer.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
+    drawer.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+    $('[name="kind"]', drawer).value = b.dataset.kind;
+    drawer.querySelectorAll('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== b.dataset.kind; });
+    const val = $('#f-value', drawer);
+    if (val) val.required = b.dataset.kind === 'value' && !(editing && kind === 'value');
+  }));
+  $('[data-act="delete"]', drawer)?.addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: `Delete ${name}?`,
+      body: project ? `It will no longer be injected in ${project}.` : 'It disappears from every project that uses it. This cannot be undone.',
+      confirm: 'Delete', danger: true,
+    });
+    if (!ok) return;
+    if (project) await call('delete_var', { project, name });
+    else await call('delete_global', { name });
+    closeDrawer();
+    toast(`${name} deleted.`);
+    await refresh();
+  });
+}
+
+function editProject(name = null) {
+  const p = name ? findProject(name) : null;
+  const body = `
+    <div class="field">
+      <label for="f-pname">Name</label>
+      <input id="f-pname" name="name" class="input" value="${esc(p?.name ?? '')}" required autofocus placeholder="my-app">
+    </div>
+    <div class="field">
+      <label for="f-pnote">Note</label>
+      <input id="f-pnote" name="note" class="input" value="${esc(p?.note ?? '')}" placeholder="Optional">
+    </div>
+    ${p ? '' : '<p class="hint">After creating it, link its folder: <code>wallenv run</code> inside that folder picks this project automatically.</p>'}`;
+  const foot = `
+    ${p ? '<button class="btn btn-danger" data-act="delete" type="button">Delete project</button>' : ''}
+    <span class="spacer"></span>
+    <button class="btn btn-ghost" data-act="close" type="button">Cancel</button>
+    <button class="btn btn-primary" type="submit">${p ? 'Save' : 'Create'}</button>`;
+  openDrawer(drawerShell(p ? 'Edit project' : 'New project', body, foot), async (form) => {
+    const f = new FormData(form);
+    const newName = String(f.get('name')).trim();
+    await call('save_project', { original: name, name: newName, note: f.get('note') || '' });
+    closeDrawer();
+    state.view = { type: 'project', name: newName };
+    state.query = '';
+    $('#search').value = '';
+    await refresh();
+  });
+  $('[data-act="delete"]', $('#drawer'))?.addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: `Delete ${name}?`,
+      body: `Its ${p.vars.length} variable(s) and folder links are removed. Globals are not touched.`,
+      confirm: 'Delete project', danger: true,
+    });
+    if (!ok) return;
+    await call('delete_project', { name });
+    closeDrawer();
+    state.view = { type: 'globals' };
+    toast(`${name} deleted.`);
+    await refresh();
+  });
+}
+
+function importDrawer(project) {
+  const body = `
+    <p class="hint" style="margin-top:0">Into <strong>${esc(project ?? 'Globals')}</strong>. Paste the contents of a .env file or pick one.</p>
+    <div class="field">
+      <label for="f-env">.env contents</label>
+      <textarea id="f-env" name="text" class="textarea mono masked" rows="9" spellcheck="false" placeholder="KEY=value"></textarea>
+    </div>
+    <label class="check"><input type="checkbox" name="overwrite"> Replace variables that already exist</label>`;
+  const foot = `
+    <button class="btn" data-act="pick-file" type="button">${icon('file')}Choose file…</button>
+    <span class="spacer"></span>
+    <button class="btn btn-ghost" data-act="close" type="button">Cancel</button>
+    <button class="btn btn-primary" type="submit">Import</button>`;
+  const done = async (r) => {
+    closeDrawer();
+    toast(`Imported ${r.added}${r.skipped ? `, skipped ${r.skipped} existing` : ''}.`);
+    await refresh();
+  };
+  openDrawer(drawerShell('Import .env', body, foot), async (form) => {
+    const f = new FormData(form);
+    await done(await call('import_text', { project, text: f.get('text'), overwrite: !!f.get('overwrite') }));
+  });
+  $('[data-act="pick-file"]', $('#drawer')).addEventListener('click', async () => {
+    const overwrite = $('[name="overwrite"]', $('#drawer')).checked;
+    const r = await call('import_file', { project, overwrite });
+    if (r) await done(r);
+  });
+}
+
+function settingsDrawer() {
+  const d = state.data;
+  const body = `
+    <div class="section">
+      <h3>Claude Code</h3>
+      <p>Installs a skill so Claude uses <code>wallenv run</code>, a guard that blocks printing secrets, and rules that stop it from reading .env files.</p>
+      <div class="status ${d.claude_ready ? 'ok' : ''}">${d.claude_ready ? 'Installed' : 'Not installed'}</div>
+      <div class="row-btns"><button class="btn" data-act="setup-claude" type="button" ${d.cli_path ? '' : 'disabled'}>${icon('terminal')}${d.claude_ready ? 'Reinstall' : 'Set up Claude Code'}</button></div>
+      ${d.cli_path ? '' : '<p class="hint" style="margin-top:10px">The wallenv command line is not on PATH yet. See the README.</p>'}
+      <ul class="report" id="claude-report"></ul>
+    </div>
+    <div class="section">
+      <h3>Backup</h3>
+      <p>The vault only opens with your Windows account. A backup opens anywhere with its password: keep one before reinstalling Windows or changing PCs.</p>
+      <div class="field"><label for="f-bpw">Password</label><input id="f-bpw" type="password" class="input" minlength="8" placeholder="At least 8 characters"></div>
+      <div class="row-btns">
+        <button class="btn" data-act="export-backup" type="button">${icon('download')}Export backup…</button>
+        <button class="btn" data-act="import-backup" type="button">${icon('upload')}Restore backup…</button>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Storage</h3>
+      <dl class="kv">
+        <dt>Vault</dt><dd>${esc(d.vault_dir)}</dd>
+        <dt>CLI</dt><dd>${esc(d.cli_path ?? 'not found')}</dd>
+      </dl>
+    </div>
+    <div class="section">
+      <h3>Keyboard</h3>
+      <dl class="kv">
+        <dt>Ctrl K</dt><dd>Search</dd>
+        <dt>Ctrl N</dt><dd>New variable</dd>
+        <dt>Ctrl L</dt><dd>Lock</dd>
+        <dt>Esc</dt><dd>Close / clear search</dd>
+      </dl>
+    </div>`;
+  openDrawer(drawerShell('Settings', body, '<span class="spacer"></span><button class="btn btn-ghost" data-act="close" type="button">Close</button>'));
+  const drawer = $('#drawer');
+  const pw = () => $('#f-bpw', drawer).value;
+  $('[data-act="setup-claude"]', drawer).addEventListener('click', async () => {
+    const report = await call('setup_claude');
+    $('#claude-report', drawer).innerHTML = report.map((l) => `<li>${esc(l)}</li>`).join('');
+    state.data = await call('get_state');
+    $('.status', drawer).className = 'status ok';
+    $('.status', drawer).textContent = 'Installed';
+  });
+  $('[data-act="export-backup"]', drawer).addEventListener('click', async () => {
+    if (pw().length < 8) return toast('Use a password of at least 8 characters.', 'err');
+    const path = await call('export_backup', { password: pw() });
+    if (path) toast(`Backup saved to ${path}`);
+  });
+  $('[data-act="import-backup"]', drawer).addEventListener('click', async () => {
+    if (!pw()) return toast('Type the backup password first.', 'err');
+    const ok = await confirmDialog({
+      title: 'Replace the vault?',
+      body: 'Everything currently in wallenv is replaced by the backup contents.',
+      confirm: 'Choose backup…', danger: true,
+    });
+    if (!ok) return;
+    const r = await call('import_backup', { password: pw() });
+    if (!r) return;
+    closeDrawer();
+    toast(`Restored ${r.added} globals and ${r.skipped} projects.`);
+    await refresh();
+  });
+}
+
+// ---------- events ----------
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act], [data-view]');
+  if (!el || !state.data) return;
+  const rowEl = el.closest('.row');
+  const project = state.view.type === 'project' ? state.view.name : null;
+  try {
+    switch (el.dataset.act ?? 'nav') {
+      case 'nav':
+        state.query = '';
+        $('#search').value = '';
+        state.view = el.dataset.view === 'project' ? { type: 'project', name: el.dataset.name } : { type: 'globals' };
+        renderMain();
+        $('#main').scrollTop = 0;
+        break;
+      case 'goto':
+        state.query = '';
+        $('#search').value = '';
+        state.view = { type: 'project', name: el.dataset.name };
+        renderMain();
+        break;
+      case 'reveal': await reveal(rowEl); break;
+      case 'copy': await copy(rowEl); break;
+      case 'edit': editVar({ project: rowEl.dataset.project || null, name: rowEl.dataset.name }); break;
+      case 'new-var': editVar({ project: state.query ? null : project }); break;
+      case 'import': importDrawer(project); break;
+      case 'edit-project': editProject(project); break;
+      case 'link': {
+        const path = await call('link_folder', { project });
+        if (path) { toast(`Linked ${path}`); await refresh(); }
+        break;
+      }
+      case 'unlink':
+        await call('unlink_folder', { project, path: el.dataset.path });
+        await refresh();
+        break;
+      case 'envfile': {
+        const ok = await confirmDialog({
+          title: 'Write a real .env file?',
+          body: 'Only for tools that cannot use `wallenv run`. The file holds plain values; wallenv adds it to .gitignore when the folder is a git repo.',
+          confirm: 'Choose location…',
+        });
+        if (!ok) break;
+        const notes = await call('write_envfile', { project });
+        if (notes) notes.forEach((n) => toast(n));
+        break;
+      }
+      case 'close': closeDrawer(); break;
+      case 'toggle-mask': {
+        const ta = $('#f-value');
+        ta.classList.toggle('masked');
+        el.innerHTML = icon(ta.classList.contains('masked') ? 'eye' : 'eyeOff');
+        break;
+      }
+    }
+  } catch { /* already reported */ }
+});
+
+$('#new-project').addEventListener('click', () => editProject());
+$('#open-settings').addEventListener('click', () => settingsDrawer());
+$('#lock-btn').addEventListener('click', () => lock());
+$('#unlock-btn').addEventListener('click', () => unlock());
+$('#scrim').addEventListener('click', () => closeDrawer());
+
+let searchTimer;
+$('#search').addEventListener('input', (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.query = e.target.value.trim(); renderMain(); }, 80);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!state.data) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search').focus(); $('#search').select(); }
+  else if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); editVar({ project: state.view.type === 'project' && !state.query ? state.view.name : null }); }
+  else if (ctrl && e.key.toLowerCase() === 'l') { e.preventDefault(); lock(); }
+  else if (e.key === 'Escape') {
+    if (!$('#drawer').hidden) closeDrawer();
+    else if (state.query) { state.query = ''; $('#search').value = ''; renderMain(); }
+  }
+});
+
+['mousemove', 'keydown', 'mousedown'].forEach((ev) => document.addEventListener(ev, resetIdle, { passive: true }));
+// Hide values when the window loses focus; a revealed key should not stay on screen.
+window.addEventListener('blur', () => document.querySelectorAll('.row').forEach((r) => state.revealed.has(r.dataset.key) && hide(r)));
+
+// ---------- start ----------
+hydrateIcons();
+$('#unlock-btn').innerHTML = `${icon('fingerprint', 18)}Unlock with Windows Hello`;
+resetIdle();
+unlock();

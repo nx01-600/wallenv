@@ -1,0 +1,47 @@
+/* Every color in the app lives here. styles.css only uses these tokens. */
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+}
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0e0c0a;
+  --surface: #15120f;
+  --surface-2: #1c1814;
+  --surface-3: #25201a;
+  --line: #29231d;
+  --line-2: #3a3129;
+  --fg: #ede5d8;
+  --fg-2: #cfc5b6;
+  --mut: #a0968a;
+  --faint: #6f665b;
+
+  --acc: #d9b46e;
+  --acc-2: #efcf92;
+  --acc-dim: #8a7045;
+  --acc-wash: rgba(217, 180, 110, 0.09);
+  --acc-fg: #1a1309;
+
+  --danger: #e8866f;
+  --danger-wash: rgba(232, 134, 111, 0.1);
+  --ok: #9cc38f;
+
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --scrim: rgba(6, 5, 4, 0.62);
+
+  --font-display: "Instrument Serif", "Sitka Display", Georgia, serif;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+}

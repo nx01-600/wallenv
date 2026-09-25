@@ -1,5 +1,7 @@
 //! Minimal `.env` parsing (for import) and rendering (for `envfile`).
 
+use std::path::{Path, PathBuf};
+
 use crate::resolve::EnvVar;
 
 /// Parses `KEY=value` lines. Supports `export`, comments, and single/double quotes.
@@ -68,6 +70,41 @@ pub fn render(vars: &[EnvVar], header: &str) -> String {
         }
     }
     out
+}
+
+/// Writes a `.env` file and makes sure git ignores it. Returns human-readable notes.
+pub fn write_envfile(out: &Path, vars: &[EnvVar], header: &str) -> Result<Vec<String>, crate::Error> {
+    std::fs::write(out, render(vars, header))?;
+    let mut notes = vec![format!("Wrote {} variable(s) to {}.", vars.len(), out.display())];
+    if let Some(gi) = ensure_gitignored(out) {
+        notes.push(format!("Added {} to {} so it is never committed.", out.file_name().unwrap().to_string_lossy(), gi.display()));
+    }
+    Ok(notes)
+}
+
+/// Adds the file to its folder's .gitignore when it sits in a git repo and is not ignored yet.
+fn ensure_gitignored(file: &Path) -> Option<PathBuf> {
+    let file = std::path::absolute(file).ok()?;
+    let dir = file.parent()?;
+    let status = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["check-ignore", "-q"])
+        .arg(&file)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?;
+    // 0 = ignored, 1 = not ignored, 128 = not a git repo.
+    if status.code() != Some(1) {
+        return None;
+    }
+    let name = file.file_name()?.to_string_lossy().to_string();
+    let gi = dir.join(".gitignore");
+    let current = std::fs::read_to_string(&gi).unwrap_or_default();
+    let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
+    std::fs::write(&gi, format!("{current}{sep}{name}\n")).ok()?;
+    Some(gi)
 }
 
 #[cfg(test)]

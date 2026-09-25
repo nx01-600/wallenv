@@ -130,6 +130,28 @@ impl VaultData {
         }
         p.vars.sort_by(|a, b| a.name.cmp(&b.name));
     }
+
+    /// Imports `(name, value)` pairs into a project or the globals.
+    /// Returns (added, skipped existing).
+    pub fn import(&mut self, project: Option<&str>, pairs: &[(String, String)], overwrite: bool) -> (usize, usize) {
+        let (mut added, mut skipped) = (0, 0);
+        for (name, value) in pairs {
+            let exists = match project {
+                Some(p) => self.project(p).is_some_and(|pr| pr.vars.iter().any(|v| &v.name == name)),
+                None => self.global(name).is_some(),
+            };
+            if exists && !overwrite {
+                skipped += 1;
+                continue;
+            }
+            match project {
+                Some(p) => self.set_project_var(p, name, VarSource::Value { value: value.clone() }),
+                None => self.set_global(name, value.clone()),
+            }
+            added += 1;
+        }
+        (added, skipped)
+    }
 }
 
 #[cfg(test)]

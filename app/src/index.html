@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wallenv</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <section id="lock" class="lock" aria-labelledby="lock-title">
+    <div class="lock-inner">
+      <p class="lock-mark" aria-hidden="true"></p>
+      <h1 id="lock-title" class="lock-title">wallenv</h1>
+      <p class="lock-sub">Your environment variables, sealed on this machine.</p>
+      <button id="unlock-btn" class="btn btn-primary btn-lg" type="button"></button>
+      <p id="lock-status" class="lock-status" role="status"></p>
+    </div>
+  </section>
+
+  <div id="app" class="shell" hidden>
+    <aside class="side">
+      <div class="brand">wallenv</div>
+      <label class="search">
+        <span class="search-icon" data-icon="search"></span>
+        <input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search variables and projects">
+        <kbd>Ctrl K</kbd>
+      </label>
+      <nav class="nav" aria-label="Vault">
+        <button class="nav-item" data-view="globals" type="button">
+          <span data-icon="globe"></span><span class="nav-label">Globals</span><span class="count" id="count-globals"></span>
+        </button>
+        <div class="nav-head">
+          <span>Projects</span>
+          <button id="new-project" class="icon-btn" type="button" title="New project" aria-label="New project" data-icon="plus"></button>
+        </div>
+        <div id="project-list" class="project-list"></div>
+      </nav>
+      <div class="side-foot">
+        <button id="open-settings" class="nav-item" type="button"><span data-icon="settings"></span><span class="nav-label">Settings</span></button>
+        <button id="lock-btn" class="nav-item" type="button"><span data-icon="lock"></span><span class="nav-label">Lock</span><kbd>Ctrl L</kbd></button>
+      </div>
+    </aside>
+    <main id="main" class="main" tabindex="-1"></main>
+  </div>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="drawer" class="drawer" hidden aria-modal="true" role="dialog"></aside>
+  <div id="dialog" class="dialog" hidden role="alertdialog" aria-modal="true"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>
