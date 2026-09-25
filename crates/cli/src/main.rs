@@ -1,7 +1,7 @@
 //! `wallenv` command line. No command ever prints a secret value.
 
 use std::io::{IsTerminal, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
