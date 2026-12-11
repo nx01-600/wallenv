@@ -5,21 +5,21 @@ const values = {
   '::SUPABASE_ACCESS_TOKEN': 'demo-sbp-00000000000000000000000000000000000000',
   '::GITHUB_TOKEN': 'demo-ghp-000000000000000000000',
   '::RESEND_API_KEY': 'demo-re-00000000000000',
-  'cali-cuida::NEXT_PUBLIC_SUPABASE_URL': 'https://demo-project.supabase.co',
-  'cali-cuida::SUPABASE_SERVICE_ROLE_KEY': 'demo-service-role-000000000000000000000000000000000000000000',
-  'cali-cuida::TWILIO_AUTH_TOKEN': 'demo-twilio-00000000000000000000',
+  'city-reports::NEXT_PUBLIC_SUPABASE_URL': 'https://demo-project.supabase.co',
+  'city-reports::SUPABASE_SERVICE_ROLE_KEY': 'demo-service-role-000000000000000000000000000000000000000000',
+  'city-reports::TWILIO_AUTH_TOKEN': 'demo-twilio-00000000000000000000',
 };
 const data = {
   globals: [
-    { name: 'DEEPSEEK_API_KEY', note: 'Personal key, pay-as-you-go', tags: ['ai'], updated: now, length: 35, used_by: ['cali-cuida'] },
+    { name: 'DEEPSEEK_API_KEY', note: 'Personal key, pay-as-you-go', tags: ['ai'], updated: now, length: 35, used_by: ['city-reports'] },
     { name: 'GITHUB_TOKEN', note: 'Fine-grained, repo scope', tags: ['git'], updated: now, length: 29, used_by: [] },
     { name: 'RESEND_API_KEY', note: '', tags: ['email'], updated: now, length: 22, used_by: [] },
     { name: 'SUPABASE_ACCESS_TOKEN', note: 'CLI / management API', tags: ['supabase'], updated: now, length: 47, used_by: [] },
   ],
   projects: [
     {
-      name: 'cali-cuida', note: 'Hackathon: Next 16 + Supabase + Twilio',
-      paths: ['C:\\Users\\demo\\Documents\\proyectos\\cali-cuida'],
+      name: 'city-reports', note: 'Next.js + Supabase + Twilio',
+      paths: ['C:\\Users\\demo\\projects\\city-reports'],
       vars: [
         { name: 'NEXT_PUBLIC_SUPABASE_URL', kind: 'value', global: null, note: 'Public', updated: now, length: 32, broken: false },
         { name: 'OPENAI_API_KEY', kind: 'ref', global: 'DEEPSEEK_API_KEY', note: 'OpenAI-compatible SDK', updated: now, length: 35, broken: false },
@@ -28,8 +28,8 @@ const data = {
         { name: 'STRIPE_SECRET_KEY', kind: 'value', global: null, note: 'Stripe dashboard > Developers > API keys', updated: now, length: 0, broken: false },
       ],
     },
-    { name: 'moregria', note: '', paths: [], vars: [] },
-    { name: 'wallenv', note: '', paths: ['C:\\Users\\demo\\proyectos\\wallenv'], vars: [] },
+    { name: 'farm-app', note: '', paths: [], vars: [] },
+    { name: 'wallenv', note: '', paths: ['C:\\Users\\demo\\projects\\wallenv'], vars: [] },
   ],
   vault_dir: 'C:\\Users\\demo\\AppData\\Roaming\\wallenv',
   cli_path: 'C:\\Users\\demo\\.cargo\\bin\\wallenv.exe',
@@ -48,7 +48,7 @@ export async function invoke(cmd, args = {}) {
       return values[key] ?? 'demo-value';
     }
     case 'copy_value': return 30;
-    case 'pick_folder': return 'C:\\Users\\demo\\proyectos\\new-app';
+    case 'pick_folder': return 'C:\\Users\\demo\\projects\\new-app';
     case 'save_project': return args.name || (args.path ?? '').split(/[\\/]/).pop();
     case 'save_global':
       if (!args.input.original && data.globals.some((g) => g.name === args.input.name)) throw `${args.input.name} already exists in globals`;

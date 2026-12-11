@@ -1,4 +1,22 @@
-# wallenv
+<p align="center">
+  <img src="assets/logo.png" width="112" alt="wallenv logo">
+</p>
+
+<h1 align="center">wallenv</h1>
+
+<p align="center">An encrypted wallet for your API keys on Windows, built so AI coding agents can use them without ever seeing them.</p>
+
+<p align="center">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-dea584?logo=rust&logoColor=black">
+  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?logo=windows&logoColor=white">
+  <img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-integration-D97757">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" width="820" alt="The wallenv desktop app showing global variables with their values hidden">
+</p>
 
 A local, encrypted wallet for environment variables on Windows. You get a desktop app for
 keeping and finding your keys, and a command line that injects them into any process. The
@@ -18,21 +36,39 @@ name without ever seeing their values.
 
 ## Install
 
-Requirements: Windows 10/11, Rust (stable, MSVC), Node 18+ (only for building the app).
+Requirements: Windows 10/11 x64. Nothing else: WebView2 ships with Windows, and the binaries
+carry their own C runtime.
+
+**One command** (PowerShell):
 
 ```powershell
-# command line -> %USERPROFILE%\.cargo\bin\wallenv.exe (already on PATH with rustup)
-cargo install --path crates/cli
-
-# desktop app -> NSIS installer in target/release/bundle/nsis/
-cd app
-npm install
-npm run build
+irm https://raw.githubusercontent.com/nx01-600/wallenv/main/scripts/install.ps1 | iex
 ```
 
-Run the installer. It installs per user into `%LOCALAPPDATA%\wallenv` and adds a Start menu entry.
-Then open the app, go to **Settings**, and click **Set up Claude Code** (or run
-`wallenv setup-claude`).
+It installs the desktop app for your user into `%LOCALAPPDATA%\wallenv`, puts the `wallenv`
+command next to it and adds that folder to your PATH. Open a new terminal afterwards.
+
+**By hand:** from the [latest release](https://github.com/nx01-600/wallenv/releases/latest),
+run `wallenv_x.y.z_x64-setup.exe`, then copy `wallenv.exe` into a folder on your PATH.
+
+**First steps:**
+
+```powershell
+wallenv add OPENAI_API_KEY        # paste the value at the hidden prompt
+cd my-project; wallenv init       # a project for this folder
+wallenv run -- npm run dev        # runs with the keys injected and masked
+wallenv setup-claude              # optional: teach Claude Code to use it safely
+```
+
+You can do all of this from the app too: open **wallenv** from the Start menu. To connect
+Claude Code from there, go to **Settings** and click **Set up Claude Code**.
+
+**From source:** Rust (stable, MSVC) and Node 18+.
+
+```powershell
+cargo install --path crates/cli   # command line
+cd app; npm install; npm run build   # installer in target/release/bundle/nsis/
+```
 
 ## Everyday use
 
