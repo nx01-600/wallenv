@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 use wallenv_core::{Error, Store, VarSource, VaultData, claude, dotenv, model, resolve};
@@ -550,6 +550,24 @@ fn main() {
             store: Store::open_default(),
             unlocked: AtomicBool::new(false),
             clipboard_generation: AtomicU64::new(0),
+        })
+        .setup(|app| {
+            // Tell the UI when the CLI or Claude changes the vault, so it updates without a restart.
+            let handle = app.handle().clone();
+            let vault = app.state::<AppState>().store.dir().join("vault.bin");
+            std::thread::spawn(move || {
+                let stamp = || std::fs::metadata(&vault).and_then(|m| m.modified()).ok();
+                let mut last = stamp();
+                loop {
+                    std::thread::sleep(Duration::from_millis(700));
+                    let now = stamp();
+                    if now != last {
+                        last = now;
+                        let _ = handle.emit("vault-changed", ());
+                    }
+                }
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             unlock,

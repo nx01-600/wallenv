@@ -466,7 +466,9 @@ fn note_for(data: &VaultData, project: Option<&Project>, name: &str) -> String {
             VarSource::Ref { global } if v.note.is_empty() => format!("-> {global}"),
             _ => v.note.clone(),
         });
-    project_note.or_else(|| data.global(name).map(|s| s.note.clone())).unwrap_or_default()
+    let note = project_note.or_else(|| data.global(name).map(|s| s.note.clone())).unwrap_or_default();
+    // Notes can span lines in the app; `ls` keeps one line per variable.
+    note.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
 fn absolute(path: PathBuf) -> PathBuf {

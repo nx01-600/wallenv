@@ -120,11 +120,42 @@ function resetIdle() {
 
 // ---------- data ----------
 
-async function refresh() {
-  state.data = await call('get_state');
+// key -> updated for every row, used to spot what an outside change added or edited.
+const stamps = (d) => new Map([
+  ...d.globals.map((g) => [keyOf(null, g.name), g.updated]),
+  ...d.projects.flatMap((p) => p.vars.map((v) => [keyOf(p.name, v.name), v.updated])),
+]);
+
+// live: called when the vault file changed on disk (CLI, Claude, or our own save).
+async function refresh({ live = false } = {}) {
+  const next = await call('get_state', undefined, { quiet: live });
+  if (live && (!state.data || JSON.stringify(next) === JSON.stringify(state.data))) return;
+  const before = live ? stamps(state.data) : null;
+  const oldProjects = live ? new Set(state.data.projects.map((p) => p.name)) : null;
+  if (live) {
+    state.revealed.forEach(clearTimeout);
+    state.revealed.clear();
+  }
+  state.data = next;
   if (state.view.type === 'project' && !findProject(state.view.name)) state.view = { type: 'globals' };
   renderSidebar();
   renderMain();
+  if (!live) return;
+  const touched = new Set(next.projects.filter((p) => !oldProjects.has(p.name)).map((p) => p.name));
+  for (const [k, updated] of stamps(next)) {
+    if (before.get(k) === updated) continue;
+    flash(document.querySelector(`.row[data-key="${CSS.escape(k)}"]`));
+    const project = k.slice(0, k.indexOf('::'));
+    if (project) touched.add(project);
+  }
+  // Also light up projects not on screen, so a change made elsewhere is noticed.
+  touched.forEach((name) => flash(document.querySelector(`.nav-item[data-name="${CSS.escape(name)}"]`)));
+}
+
+function flash(el) {
+  if (!el) return;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 2400);
 }
 
 const findProject = (name) => state.data.projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -165,7 +196,21 @@ function dots(length) {
   return `<span class="dots ${length > 52 ? 'more' : ''}" title="${length} characters" aria-label="hidden value, ${length} characters">${'•'.repeat(n)}</span>`;
 }
 
-function row({ project, name, length, note, tags, refGlobal, broken, usedBy, origin }, i) {
+const rel = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+// shortcut: the text is computed at render time only, so it ages until the next re-render.
+function ago(ts) {
+  const s = ts - Date.now() / 1000;
+  for (const [unit, n] of [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (Math.abs(s) >= n) return rel.format(Math.round(s / n), unit);
+  }
+  return 'just now';
+}
+
+const isPending = (x) => x.length === 0 && !x.broken;
+// Rows waiting for a value go first; sort is stable, so the rest keeps its order.
+const pendingFirst = (list) => [...list].sort((a, b) => isPending(b) - isPending(a));
+
+function row({ project, name, length, note, tags, refGlobal, broken, usedBy, origin, updated }, i) {
   const k = keyOf(project, name);
   // Declared without a value (by Claude or `wallenv need`): waiting for the user.
   const pending = length === 0 && !broken;
@@ -175,6 +220,7 @@ function row({ project, name, length, note, tags, refGlobal, broken, usedBy, ori
         <div class="name" title="${esc(name)}">${esc(name)}</div>
         ${refGlobal ? `<div class="ref ${broken ? 'broken' : ''}">${icon('arrowRight', 12)}${esc(refGlobal)}${broken ? ' (missing)' : ''}</div>` : ''}
         ${origin ? `<div class="origin">${esc(origin)}</div>` : ''}
+        ${updated ? `<div class="when" title="${esc(new Date(updated * 1000).toLocaleString())}">Updated ${esc(ago(updated))}</div>` : ''}
       </div>
       <div class="c-value">${pending
         ? `<button class="needs" data-act="edit" type="button" title="Add the value">${icon('plus', 13)}Needs a value</button>`
@@ -192,8 +238,8 @@ function row({ project, name, length, note, tags, refGlobal, broken, usedBy, ori
     </div>`;
 }
 
-const globalRow = (g, i, origin) => row({ project: null, name: g.name, length: g.length, note: g.note, tags: g.tags, usedBy: g.used_by, origin }, i);
-const varRow = (p, v, i, origin) => row({ project: p.name, name: v.name, length: v.length, note: v.note, refGlobal: v.global, broken: v.broken, origin }, i);
+const globalRow = (g, i, origin) => row({ project: null, name: g.name, length: g.length, note: g.note, tags: g.tags, usedBy: g.used_by, origin, updated: g.updated }, i);
+const varRow = (p, v, i, origin) => row({ project: p.name, name: v.name, length: v.length, note: v.note, refGlobal: v.global, broken: v.broken, origin, updated: v.updated }, i);
 
 // ---------- views ----------
 
@@ -233,7 +279,7 @@ function globalsView() {
         </div>
       </div></div>`;
   }
-  return `<div class="view">${head}<div class="ledger">${globals.map((g, i) => globalRow(g, i)).join('')}</div></div>`;
+  return `<div class="view">${head}<div class="ledger">${pendingFirst(globals).map((g, i) => globalRow(g, i)).join('')}</div></div>`;
 }
 
 function projectView(p) {
@@ -265,7 +311,7 @@ function projectView(p) {
         </div>
       </div></div>`;
   }
-  return `<div class="view">${head}<div class="ledger">${p.vars.map((v, i) => varRow(p, v, i)).join('')}</div></div>`;
+  return `<div class="view">${head}<div class="ledger">${pendingFirst(p.vars).map((v, i) => varRow(p, v, i)).join('')}</div></div>`;
 }
 
 function searchView() {
@@ -354,6 +400,10 @@ function openDrawer(html, onSubmit) {
   $('#scrim').hidden = false;
   const form = $('form', drawer);
   if (form && onSubmit) {
+    // Enter makes a new line in notes, so Ctrl+Enter submits from any field.
+    form.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); }
+    });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const submit = $('[type="submit"]', form);
@@ -434,7 +484,7 @@ function editVar({ project = null, name = null } = {}) {
     ` : valueField(editing && g?.length > 0)}
     <div class="field">
       <label for="f-note">Note</label>
-      <input id="f-note" name="note" class="input" value="${esc((g ?? v)?.note ?? '')}" placeholder="What it is, where it came from">
+      <textarea id="f-note" name="note" class="textarea note-input" rows="1" placeholder="What it is, where it came from">${esc((g ?? v)?.note ?? '')}</textarea>
     </div>
     ${project ? '' : `
       <div class="field">
@@ -515,7 +565,7 @@ function editProject(name = null) {
     </div>
     <div class="field">
       <label for="f-pnote">Note</label>
-      <input id="f-pnote" name="note" class="input" value="${esc(p?.note ?? '')}" placeholder="Optional">
+      <textarea id="f-pnote" name="note" class="textarea note-input" rows="1" placeholder="Optional">${esc(p?.note ?? '')}</textarea>
     </div>`;
   const foot = `
     ${p ? '<button class="btn btn-danger" data-act="delete" type="button">Delete project</button>' : ''}
@@ -626,6 +676,7 @@ function settingsDrawer() {
       <dl class="kv">
         <dt>Ctrl K</dt><dd>Search</dd>
         <dt>Ctrl N</dt><dd>New variable</dd>
+        <dt>Ctrl Enter</dt><dd>Save the open form</dd>
         <dt>Ctrl L</dt><dd>Lock</dd>
         <dt>Esc</dt><dd>Close / clear search</dd>
       </dl>
@@ -747,6 +798,8 @@ document.addEventListener('keydown', (e) => {
 ['mousemove', 'keydown', 'mousedown'].forEach((ev) => document.addEventListener(ev, resetIdle, { passive: true }));
 // Hide values when the window loses focus; a revealed key should not stay on screen.
 window.addEventListener('blur', () => document.querySelectorAll('.row').forEach((r) => state.revealed.has(r.dataset.key) && hide(r)));
+
+window.__TAURI__?.event.listen('vault-changed', () => { if (state.data) refresh({ live: true }).catch(() => {}); });
 
 // ---------- start ----------
 hydrateIcons();

@@ -123,7 +123,7 @@ input, textarea { caret-color: var(--acc); }
 }
 .view-title .q { color: var(--mut); font-weight: 500; }
 .view-actions { display: flex; gap: 8px; }
-.view-sub { color: var(--mut); margin: 4px 0 0; max-width: 70ch; }
+.view-sub { color: var(--mut); margin: 4px 0 0; max-width: 70ch; white-space: pre-line; }
 .paths { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
 .path {
   display: inline-flex; align-items: center; gap: 6px;
@@ -166,7 +166,7 @@ input, textarea { caret-color: var(--acc); }
   font: 11.5px var(--font-mono); color: var(--mut);
 }
 .ref.broken { color: var(--danger); }
-.origin { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+.origin, .when { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
 .c-value { min-width: 0; font: 13px var(--font-mono); }
 .dots {
   display: block; color: var(--dots); font-size: 12px; letter-spacing: 1.5px;
@@ -179,7 +179,10 @@ input, textarea { caret-color: var(--acc); }
   user-select: text;
 }
 .c-note { min-width: 0; color: var(--mut); font-size: 13px; }
-.c-note .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-note .note {
+  overflow: hidden; white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
 .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
 .tag { font-size: 11.5px; color: var(--fg-2); background: var(--surface-3); border-radius: 4px; padding: 0 6px; }
 .used { font-size: 11.5px; color: var(--faint); margin-top: 3px; }
@@ -224,6 +227,8 @@ input, textarea { caret-color: var(--acc); }
 .input:focus, .textarea:focus, .select:focus { border-color: var(--acc); }
 .input.mono, .textarea.mono { font-family: var(--font-mono); font-size: 13px; }
 .textarea { resize: vertical; min-height: 84px; }
+/* Notes start as one line and grow downwards as you type. */
+.textarea.note-input { field-sizing: content; min-height: 0; max-height: 40vh; resize: none; }
 .masked { -webkit-text-security: disc; }
 .value-wrap { position: relative; }
 .value-wrap .icon-btn { position: absolute; right: 6px; top: 6px; }
@@ -301,3 +306,10 @@ input, textarea { caret-color: var(--acc); }
 .nav-item .waiting { color: var(--acc); display: grid; }
 .with-btn { display: flex; gap: 8px; }
 .with-btn .input { flex: 1; min-width: 0; }
+
+/* Rows and projects added or changed from outside (CLI, Claude) light up for a moment. */
+@keyframes flash { from { background: color-mix(in srgb, var(--acc) 18%, transparent); } to { background: transparent; } }
+.flash { animation: flash 2.4s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .flash { animation: none; background: color-mix(in srgb, var(--acc) 14%, transparent); }
+}
