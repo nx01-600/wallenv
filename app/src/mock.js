@@ -1,35 +1,34 @@
 // DEMO backend for design previews in a plain browser. Fake data only; never used in the app.
 const now = Math.floor(Date.now() / 1000);
+const day = 86400;
 const values = {
-  '::DEEPSEEK_API_KEY': 'demo-ds-0000000000000000000000000000',
-  '::SUPABASE_ACCESS_TOKEN': 'demo-sbp-00000000000000000000000000000000000000',
-  '::GITHUB_TOKEN': 'demo-ghp-000000000000000000000',
-  '::RESEND_API_KEY': 'demo-re-00000000000000',
-  'city-reports::NEXT_PUBLIC_SUPABASE_URL': 'https://demo-project.supabase.co',
-  'city-reports::SUPABASE_SERVICE_ROLE_KEY': 'demo-service-role-000000000000000000000000000000000000000000',
-  'city-reports::TWILIO_AUTH_TOKEN': 'demo-twilio-00000000000000000000',
+  '::MAPS_API_KEY': 'demo-maps-7Kq2vN9xTf4LwZ8sRb3Hc6Yd',
+  '::MAIL_TOKEN': 'demo-mail-Xp5Jm8Qe2Wt',
+  '::WEATHER_API_KEY': 'demo-wx-9fGh3Lk7',
+  '::STORAGE_SECRET': 'demo-store-Vb6Nc1Zr8Ty4Uo2Pa5Sd9Fg3Hj7Kl0Qw',
+  'bookshop::DATABASE_URL': 'postgres://demo:demo@localhost:5432/bookshop',
+  'bookshop::SESSION_SECRET': 'demo-session-4Rt7Yu1Io5Pa8Sd2Fg6Hj',
 };
 const data = {
   globals: [
-    { name: 'DEEPSEEK_API_KEY', note: 'Personal key, pay-as-you-go', tags: ['ai'], updated: now, length: 35, used_by: ['city-reports'] },
-    { name: 'GITHUB_TOKEN', note: 'Fine-grained, repo scope', tags: ['git'], updated: now, length: 29, used_by: [] },
-    { name: 'RESEND_API_KEY', note: '', tags: ['email'], updated: now, length: 22, used_by: [] },
-    { name: 'SUPABASE_ACCESS_TOKEN', note: 'CLI / management API', tags: ['supabase'], updated: now, length: 47, used_by: [] },
+    { name: 'MAIL_TOKEN', note: 'Sending only', tags: ['mail'], updated: now - 12 * day, length: 21, used_by: [] },
+    { name: 'MAPS_API_KEY', note: 'Free plan, 1,000 calls a day', tags: ['maps'], updated: now - 3 * day, length: 34, used_by: ['bookshop'] },
+    { name: 'STORAGE_SECRET', note: 'Read and write', tags: ['files'], updated: now - 40 * day, length: 46, used_by: [] },
+    { name: 'WEATHER_API_KEY', note: '', tags: [], updated: now - 70 * day, length: 16, used_by: [] },
   ],
   projects: [
     {
-      name: 'city-reports', note: 'Next.js + Supabase + Twilio',
-      paths: ['C:\\Users\\demo\\projects\\city-reports'],
+      name: 'bookshop', note: 'Online store demo',
+      paths: ['C:\\Users\\demo\\projects\\bookshop'],
       vars: [
-        { name: 'NEXT_PUBLIC_SUPABASE_URL', kind: 'value', global: null, note: 'Public', updated: now, length: 32, broken: false },
-        { name: 'OPENAI_API_KEY', kind: 'ref', global: 'DEEPSEEK_API_KEY', note: 'OpenAI-compatible SDK', updated: now, length: 35, broken: false },
-        { name: 'SUPABASE_SERVICE_ROLE_KEY', kind: 'value', global: null, note: 'Server only', updated: now, length: 60, broken: false },
-        { name: 'TWILIO_AUTH_TOKEN', kind: 'value', global: null, note: '', updated: now, length: 32, broken: false },
-        { name: 'STRIPE_SECRET_KEY', kind: 'value', global: null, note: 'Stripe dashboard > Developers > API keys', updated: now, length: 0, broken: false },
+        { name: 'DATABASE_URL', kind: 'value', global: null, note: 'Local Postgres', updated: now - 5 * day, length: 44, broken: false },
+        { name: 'GEOCODER_KEY', kind: 'ref', global: 'MAPS_API_KEY', note: '', updated: now - 3 * day, length: 34, broken: false },
+        { name: 'PAYMENTS_SECRET', kind: 'value', global: null, note: 'Payments dashboard, API keys', updated: now, length: 0, broken: false },
+        { name: 'SESSION_SECRET', kind: 'value', global: null, note: '', updated: now - 5 * day, length: 35, broken: false },
       ],
     },
-    { name: 'farm-app', note: '', paths: [], vars: [] },
-    { name: 'wallenv', note: '', paths: ['C:\\Users\\demo\\projects\\wallenv'], vars: [] },
+    { name: 'field-notes', note: '', paths: [], vars: [] },
+    { name: 'weather-station', note: '', paths: ['C:\\Users\\demo\\projects\\weather-station'], vars: [] },
   ],
   vault_dir: 'C:\\Users\\demo\\AppData\\Roaming\\wallenv',
   cli_path: 'C:\\Users\\demo\\.cargo\\bin\\wallenv.exe',

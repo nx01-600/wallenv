@@ -11,17 +11,17 @@
 <body>
   <section id="lock" class="lock" aria-labelledby="lock-title">
     <div class="lock-inner">
-      <img class="lock-mark" src="wallenv-mark.png" alt="" width="64" height="64">
       <h1 id="lock-title" class="lock-title">wallenv</h1>
+      <div id="lock-key" class="lock-key" aria-hidden="true"></div>
       <p class="lock-sub">Your environment variables, encrypted on this PC.</p>
-      <button id="unlock-btn" class="btn btn-primary btn-lg" type="button"></button>
+      <button id="unlock-btn" class="btn btn-primary" type="button">Unlock with Windows Hello</button>
       <p id="lock-status" class="lock-status" role="status"></p>
     </div>
   </section>
 
   <div id="app" class="shell" hidden>
     <aside class="side">
-      <div class="brand"><img src="wallenv-mark.png" alt="" width="24" height="24">wallenv</div>
+      <div class="brand">wallenv</div>
       <label class="search">
         <span class="search-icon" data-icon="search"></span>
         <input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search variables and projects">
@@ -29,7 +29,7 @@
       </label>
       <nav class="nav" aria-label="Vault">
         <button class="nav-item" data-view="globals" type="button">
-          <span data-icon="globe"></span><span class="nav-label">Globals</span><span class="count" id="count-globals"></span>
+          <span class="nav-label">Globals</span><span class="count" id="count-globals"></span>
         </button>
         <div class="nav-head">
           <span>Projects</span>
@@ -38,8 +38,8 @@
         <div id="project-list" class="project-list"></div>
       </nav>
       <div class="side-foot">
-        <button id="open-settings" class="nav-item" type="button"><span data-icon="settings"></span><span class="nav-label">Settings</span></button>
-        <button id="lock-btn" class="nav-item" type="button"><span data-icon="lock"></span><span class="nav-label">Lock</span><kbd>Ctrl L</kbd></button>
+        <button id="open-settings" class="nav-item" type="button"><span class="nav-label">Settings</span></button>
+        <button id="lock-btn" class="nav-item" type="button"><span class="nav-label">Lock</span><kbd>Ctrl L</kbd></button>
       </div>
     </aside>
     <main id="main" class="main" tabindex="-1"></main>

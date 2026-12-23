@@ -31,7 +31,7 @@ function hydrateIcons(root = document) {
 function toast(message, kind = 'ok') {
   const el = document.createElement('div');
   el.className = `toast ${kind === 'err' ? 'err' : ''}`;
-  el.innerHTML = `${icon(kind === 'err' ? 'x' : 'check')}<span>${esc(message)}</span>`;
+  el.innerHTML = `<span>${esc(message)}</span>`;
   $('#toasts').append(el);
   setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3200);
 }
@@ -169,9 +169,8 @@ function renderSidebar() {
   list.innerHTML = projects.length
     ? projects.map((p) => `
         <button class="nav-item" data-view="project" data-name="${esc(p.name)}" type="button" title="${esc(p.paths.join('\n'))}">
-          ${icon('folder')}<span class="nav-label">${esc(p.name)}</span>
-          ${p.paths.length ? `<span class="linked" title="Linked to ${p.paths.length} folder(s)">${icon('link', 13)}</span>` : ''}
-          ${p.vars.some((v) => v.length === 0 && !v.broken) ? `<span class="waiting" title="Variables waiting for a value">${icon('warning', 13)}</span>` : ''}
+          <span class="nav-label">${esc(p.name)}</span>
+          ${p.vars.some(isPending) ? '<span class="waiting" role="img" aria-label="Waiting for a value" title="Waiting for a value"></span>' : ''}
           <span class="count">${p.vars.length || ''}</span>
         </button>`).join('')
     : '<p class="empty-note">No projects yet.</p>';
@@ -190,13 +189,27 @@ function markActive() {
 
 // ---------- rows ----------
 
-function dots(length) {
-  // One dot per two characters, so keys of different lengths have different shapes.
-  const n = Math.max(1, Math.min(Math.ceil(length / 2), 26));
-  return `<span class="dots ${length > 52 ? 'more' : ''}" title="${length} characters" aria-label="hidden value, ${length} characters">${'•'.repeat(n)}</span>`;
+// A masked value is drawn as a key. The cuts come from the variable NAME, never from the value, so the
+// drawing says nothing about the secret. Only its length shows: one cut per two characters.
+const CUT = 6;
+const BOW = 'M7 0a7 7 0 1 0 0 14a7 7 0 0 0 0-14Zm-1.5 4.6a2.4 2.4 0 1 1 0 4.8a2.4 2.4 0 0 1 0-4.8Z';
+function keyShape(name, length) {
+  const n = Math.max(2, Math.min(Math.ceil(length / 2), 26));
+  let h = 2166136261;
+  let depth = 0;
+  let d = 'M12 3H18';
+  for (let i = 0; i < n; i++) {
+    h = Math.imul(h ^ name.charCodeAt(i % name.length) ^ i, 16777619) >>> 0;
+    // Never the same depth twice in a row: a flat stretch would read as a bar, not a key.
+    depth = (depth + 1 + ((h >>> 13) % 3)) % 4;
+    const x = 18 + i * CUT;
+    d += `L${x + 2} ${3 + depth * 1.6}H${x + 4}L${x + CUT} 3`;
+  }
+  const w = 18 + n * CUT + 5;
+  return `<svg class="key" role="img" aria-label="hidden value, ${length} characters" width="${w}" height="14" viewBox="0 0 ${w} 14"><title>${length} characters</title><path fill-rule="evenodd" d="${BOW}"/><path d="${d}L${w} 7L${w - 4} 11H12Z"/></svg>`;
 }
 
-const rel = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+const rel = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'narrow' });
 // shortcut: the text is computed at render time only, so it ages until the next re-render.
 function ago(ts) {
   const s = ts - Date.now() / 1000;
@@ -210,41 +223,41 @@ const isPending = (x) => x.length === 0 && !x.broken;
 // Rows waiting for a value go first; sort is stable, so the rest keeps its order.
 const pendingFirst = (list) => [...list].sort((a, b) => isPending(b) - isPending(a));
 
-function row({ project, name, length, note, tags, refGlobal, broken, usedBy, origin, updated }, i) {
+function row({ project, name, length, note, tags, refGlobal, broken, usedBy, updated }) {
   const k = keyOf(project, name);
   // Declared without a value (by Claude or `wallenv need`): waiting for the user.
   const pending = length === 0 && !broken;
+  const about = [
+    refGlobal ? `<span class="ref ${broken ? 'broken' : ''}">${broken ? 'Missing global' : 'Uses'} <b>${esc(refGlobal)}</b></span>` : '',
+    note ? `<span class="note">${esc(note)}</span>` : '',
+    tags?.length ? `<span class="tags">${esc(tags.join(', '))}</span>` : '',
+  ].filter(Boolean).join('');
+  const full = [note, tags?.length && `Tags: ${tags.join(', ')}`, usedBy?.length && `Used by ${usedBy.join(', ')}`].filter(Boolean).join('\n');
   return `
     <div class="row" data-key="${esc(k)}" data-project="${esc(project ?? '')}" data-name="${esc(name)}">
-      <div class="c-name">
-        <div class="name" title="${esc(name)}">${esc(name)}</div>
-        ${refGlobal ? `<div class="ref ${broken ? 'broken' : ''}">${icon('arrowRight', 12)}${esc(refGlobal)}${broken ? ' (missing)' : ''}</div>` : ''}
-        ${origin ? `<div class="origin">${esc(origin)}</div>` : ''}
-        ${updated ? `<div class="when" title="${esc(new Date(updated * 1000).toLocaleString())}">Updated ${esc(ago(updated))}</div>` : ''}
-      </div>
+      <div class="name" title="${esc(name)}">${esc(name)}</div>
       <div class="c-value">${pending
-        ? `<button class="needs" data-act="edit" type="button" title="Add the value">${icon('plus', 13)}Needs a value</button>`
-        : dots(length)}</div>
-      <div class="c-note">
-        ${note ? `<div class="note" title="${esc(note)}">${esc(note)}</div>` : ''}
-        ${tags?.length ? `<div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
-        ${usedBy?.length ? `<div class="used">Used by ${esc(usedBy.join(', '))}</div>` : ''}
-      </div>
-      <div class="c-actions">${pending ? '' : `
-        <button class="icon-btn" data-act="reveal" title="Reveal for 10 s" aria-label="Reveal ${esc(name)}" type="button">${icon('eye')}</button>
-        <button class="icon-btn" data-act="copy" title="Copy (clipboard clears in 30 s)" aria-label="Copy ${esc(name)}" type="button">${icon('copy')}</button>`}
-        <button class="icon-btn" data-act="edit" title="Edit" aria-label="Edit ${esc(name)}" type="button">${icon('pencil')}</button>
+        ? '<button class="needs" data-act="edit" type="button">Add value</button>'
+        : keyShape(name, length)}</div>
+      <div class="c-note" title="${esc(full)}">${about}</div>
+      <div class="c-end">
+        ${updated ? `<span class="when" title="${esc(new Date(updated * 1000).toLocaleString())}">${esc(ago(updated))}</span>` : ''}
+        <div class="c-actions">${pending ? '' : `
+          <button class="icon-btn" data-act="reveal" title="Reveal for 10 s" aria-label="Reveal ${esc(name)}" type="button">${icon('eye')}</button>
+          <button class="icon-btn" data-act="copy" title="Copy (clipboard clears in 30 s)" aria-label="Copy ${esc(name)}" type="button">${icon('copy')}</button>`}
+          <button class="icon-btn" data-act="edit" title="Edit" aria-label="Edit ${esc(name)}" type="button">${icon('pencil')}</button>
+        </div>
       </div>
     </div>`;
 }
 
-const globalRow = (g, i, origin) => row({ project: null, name: g.name, length: g.length, note: g.note, tags: g.tags, usedBy: g.used_by, origin, updated: g.updated }, i);
-const varRow = (p, v, i, origin) => row({ project: p.name, name: v.name, length: v.length, note: v.note, refGlobal: v.global, broken: v.broken, origin, updated: v.updated }, i);
+const globalRow = (g) => row({ project: null, name: g.name, length: g.length, note: g.note, tags: g.tags, usedBy: g.used_by, updated: g.updated });
+const varRow = (p, v) => row({ project: p.name, name: v.name, length: v.length, note: v.note, refGlobal: v.global, broken: v.broken, updated: v.updated });
 
 // ---------- views ----------
 
 const pendingNotice = (n) => n
-  ? `<p class="pending-note">${icon('warning', 14)}${n === 1 ? '1 variable needs' : `${n} variables need`} a value. Programs run without ${n === 1 ? 'it' : 'them'} until you add ${n === 1 ? 'it' : 'them'}.</p>`
+  ? `<p class="pending-note">${n === 1 ? '1 variable needs' : `${n} variables need`} a value. Programs run without ${n === 1 ? 'it' : 'them'} until you add ${n === 1 ? 'it' : 'them'}.</p>`
   : '';
 
 function renderMain() {
@@ -262,24 +275,24 @@ function globalsView() {
     <div class="view-head">
       <h1 class="view-title">Globals</h1>
       <div class="view-actions">${globals.length ? `
-        <button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
-        <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>` : ''}
+        <button class="btn btn-ghost" data-act="import" type="button">Import .env</button>
+        <button class="btn btn-primary" data-act="new-var" type="button">Add variable</button>` : ''}
       </div>
     </div>
-    <p class="view-sub">Available in every folder and project. <code>wallenv run</code> injects them everywhere.</p>
+    <p class="view-sub">Available in every folder and project.</p>
     ${pendingNotice(globals.filter((g) => g.length === 0).length)}`;
   if (!globals.length) {
     return `<div class="view">${head}
       <div class="empty">
         <h3>No globals yet</h3>
-        <p>Add the keys you reuse everywhere, like <code>DEEPSEEK_API_KEY</code>, or bring in an existing .env file.</p>
+        <p>Add the keys you reuse everywhere, like <code>MAPS_API_KEY</code>, or bring in an existing .env file.</p>
         <div class="btns">
-          <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>
-          <button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
+          <button class="btn btn-primary" data-act="new-var" type="button">Add variable</button>
+          <button class="btn btn-ghost" data-act="import" type="button">Import .env</button>
         </div>
       </div></div>`;
   }
-  return `<div class="view">${head}<div class="ledger">${pendingFirst(globals).map((g, i) => globalRow(g, i)).join('')}</div></div>`;
+  return `<div class="view">${head}<div class="ledger">${pendingFirst(globals).map(globalRow).join('')}</div></div>`;
 }
 
 function projectView(p) {
@@ -287,18 +300,18 @@ function projectView(p) {
   const head = `
     <div class="view-head">
       <h1 class="view-title" title="${esc(p.name)}">${esc(p.name)}</h1>
+      <button class="icon-btn" data-act="edit-project" title="Rename or delete project" aria-label="Edit project" type="button">${icon('pencil')}</button>
       <div class="view-actions">
-        <button class="icon-btn" data-act="edit-project" title="Rename or delete project" aria-label="Edit project" type="button">${icon('pencil')}</button>
-        ${empty ? '' : `<button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
-        <button class="btn" data-act="envfile" type="button" title="Write a real .env file (only for tools that need one)">${icon('file')}Generate .env</button>
-        <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>`}
+        ${empty ? '' : `<button class="btn btn-ghost" data-act="import" type="button">Import .env</button>
+        <button class="btn btn-ghost" data-act="envfile" type="button" title="Write a real .env file (only for tools that need one)">Generate .env</button>
+        <button class="btn btn-primary" data-act="new-var" type="button">Add variable</button>`}
       </div>
     </div>
     ${p.note ? `<p class="view-sub">${esc(p.note)}</p>` : ''}
     ${pendingNotice(p.vars.filter((v) => v.length === 0 && !v.broken).length)}
     <div class="paths">
       ${p.paths.map((path) => `<span class="path" title="${esc(path)}"><span>${esc(path)}</span><button class="icon-btn" data-act="unlink" data-path="${esc(path)}" aria-label="Unlink folder" title="Unlink" type="button">${icon('x', 13)}</button></span>`).join('')}
-      <button class="path path-add" data-act="link" type="button">${icon('folderPlus', 14)}Link folder</button>
+      <button class="path path-add" data-act="link" type="button">Link folder</button>
     </div>`;
   if (!p.vars.length) {
     return `<div class="view">${head}
@@ -306,12 +319,12 @@ function projectView(p) {
         <h3>No project variables yet</h3>
         <p>All ${state.data.globals.length} globals are already injected here. Add variables only this project uses, or reuse a global under another name.</p>
         <div class="btns">
-          <button class="btn btn-primary" data-act="new-var" type="button">${icon('plus')}Add variable</button>
-          <button class="btn" data-act="import" type="button">${icon('upload')}Import .env</button>
+          <button class="btn btn-primary" data-act="new-var" type="button">Add variable</button>
+          <button class="btn btn-ghost" data-act="import" type="button">Import .env</button>
         </div>
       </div></div>`;
   }
-  return `<div class="view">${head}<div class="ledger">${pendingFirst(p.vars).map((v, i) => varRow(p, v, i)).join('')}</div></div>`;
+  return `<div class="view">${head}<div class="ledger">${pendingFirst(p.vars).map((v) => varRow(p, v)).join('')}</div></div>`;
 }
 
 function searchView() {
@@ -321,14 +334,13 @@ function searchView() {
   const groups = state.data.projects
     .map((p) => ({ p, vars: hit(p.name) ? p.vars : p.vars.filter((v) => hit(v.name, v.note, v.global)), match: hit(p.name) }))
     .filter((g) => g.vars.length || g.match);
-  let i = 0;
   const parts = [];
   if (globals.length) {
-    parts.push(`<section class="ledger-group"><h2>Globals <small>${globals.length}</small></h2><div class="ledger">${globals.map((g) => globalRow(g, i++)).join('')}</div></section>`);
+    parts.push(`<section class="ledger-group"><h2>Globals <small>${globals.length}</small></h2><div class="ledger">${globals.map(globalRow).join('')}</div></section>`);
   }
   for (const { p, vars } of groups) {
     parts.push(`<section class="ledger-group"><h2><button class="goto" data-act="goto" data-name="${esc(p.name)}" type="button" title="Open project">${esc(p.name)}</button><small>${vars.length}</small></h2>
-      <div class="ledger">${vars.map((v) => varRow(p, v, i++)).join('')}</div></section>`);
+      <div class="ledger">${vars.map((v) => varRow(p, v)).join('')}</div></section>`);
   }
   return `<div class="view">
     <div class="view-head"><h1 class="view-title"><span class="q">Results for</span> ${esc(state.query)}</h1></div>
@@ -368,7 +380,7 @@ async function reveal(rowEl) {
   plain.title = value;
   scramble(plain, value);
   btn.innerHTML = icon('eyeOff');
-  btn.classList.add('on');
+  rowEl.classList.add('open');
   state.revealed.set(k, setTimeout(() => hide(rowEl), REVEAL_MS));
 }
 
@@ -378,11 +390,11 @@ function hide(rowEl) {
   state.revealed.delete(k);
   const live = document.querySelector(`.row[data-key="${CSS.escape(k)}"]`);
   if (!live) return;
-  const len = $('.dots', live) ? null : ($('.plain', live)?.title.length ?? 0);
-  if (len !== null) $('.c-value', live).innerHTML = dots(len);
+  const plain = $('.plain', live);
+  if (plain) $('.c-value', live).innerHTML = keyShape(live.dataset.name, plain.title.length);
   const btn = $('[data-act="reveal"]', live);
   btn.innerHTML = icon('eye');
-  btn.classList.remove('on');
+  live.classList.remove('open');
 }
 
 async function copy(rowEl) {
@@ -463,7 +475,7 @@ function editVar({ project = null, name = null } = {}) {
   const body = `
     <div class="field">
       <label for="f-name">Name</label>
-      <input id="f-name" name="name" class="input mono" value="${esc(name ?? '')}" required autofocus spellcheck="false" placeholder="DEEPSEEK_API_KEY">
+      <input id="f-name" name="name" class="input mono" value="${esc(name ?? '')}" required autofocus spellcheck="false" placeholder="MAPS_API_KEY">
       <span class="hint">${project ? `Only for ${esc(project)}.` : 'Global: available in every project.'}</span>
     </div>
     ${project ? `
@@ -478,7 +490,7 @@ function editVar({ project = null, name = null } = {}) {
       <div class="field" data-for="ref" ${kind === 'ref' ? '' : 'hidden'}>
         <label for="f-global">Global</label>
         <select id="f-global" name="global" class="select mono">${globalsOptions}</select>
-        <span class="hint">Exposes that global's value under the name above, e.g. OPENAI_API_KEY → DEEPSEEK_API_KEY.</span>
+        <span class="hint">Programs read that global's value under the name above.</span>
       </div>
       <div data-for="value" ${kind === 'value' ? '' : 'hidden'}>${valueField(editing && kind === 'value' && v?.length > 0)}</div>
     ` : valueField(editing && g?.length > 0)}
@@ -555,7 +567,7 @@ function editProject(name = null) {
         <label for="f-ppath">Folder</label>
         <div class="with-btn">
           <input id="f-ppath" name="path" class="input mono" placeholder="C:\\Users\\you\\projects\\my-app" spellcheck="false" autofocus>
-          <button class="btn" data-act="pick-folder" type="button">${icon('folder')}Browse…</button>
+          <button class="btn" data-act="pick-folder" type="button">Browse…</button>
         </div>
         <span class="hint">Optional. Paste a path or browse; <code>wallenv run</code> inside it picks this project.</span>
       </div>`}
@@ -620,11 +632,11 @@ function importDrawer(project) {
     <p class="hint" style="margin-top:0">Into <strong>${esc(project ?? 'Globals')}</strong>. Paste the contents of a .env file or pick one.</p>
     <div class="field">
       <label for="f-env">.env contents</label>
-      <textarea id="f-env" name="text" class="textarea mono masked" rows="9" spellcheck="false" placeholder="KEY=value"></textarea>
+      <textarea id="f-env" name="text" class="textarea mono masked" rows="9" spellcheck="false" autofocus placeholder="KEY=value"></textarea>
     </div>
     <label class="check"><input type="checkbox" name="overwrite"> Replace variables that already exist</label>`;
   const foot = `
-    <button class="btn" data-act="pick-file" type="button">${icon('file')}Choose file…</button>
+    <button class="btn" data-act="pick-file" type="button">Choose file…</button>
     <span class="spacer"></span>
     <button class="btn btn-ghost" data-act="close" type="button">Cancel</button>
     <button class="btn btn-primary" type="submit">Import</button>`;
@@ -651,7 +663,7 @@ function settingsDrawer() {
       <h3>Claude Code</h3>
       <p>Installs a skill so Claude uses <code>wallenv run</code>, a guard that blocks printing secrets, and rules that stop it from reading .env files.</p>
       <div class="status ${d.claude_ready ? 'ok' : ''}">${d.claude_ready ? 'Installed' : 'Not installed'}</div>
-      <div class="row-btns"><button class="btn" data-act="setup-claude" type="button" ${d.cli_path ? '' : 'disabled'}>${icon('terminal')}${d.claude_ready ? 'Reinstall' : 'Set up Claude Code'}</button></div>
+      <div class="row-btns"><button class="btn" data-act="setup-claude" type="button" ${d.cli_path ? '' : 'disabled'}>${d.claude_ready ? 'Reinstall' : 'Set up Claude Code'}</button></div>
       ${d.cli_path ? '' : '<p class="hint" style="margin-top:10px">The wallenv command line is not on PATH yet. See the README.</p>'}
       <ul class="report" id="claude-report"></ul>
     </div>
@@ -660,8 +672,8 @@ function settingsDrawer() {
       <p>The vault only opens with your Windows account. A backup opens anywhere with its password: keep one before reinstalling Windows or changing PCs.</p>
       <div class="field"><label for="f-bpw">Password</label><input id="f-bpw" type="password" class="input" minlength="8" placeholder="At least 8 characters"></div>
       <div class="row-btns">
-        <button class="btn" data-act="export-backup" type="button">${icon('download')}Export backup…</button>
-        <button class="btn" data-act="import-backup" type="button">${icon('upload')}Restore backup…</button>
+        <button class="btn" data-act="export-backup" type="button">Export backup…</button>
+        <button class="btn" data-act="import-backup" type="button">Restore backup…</button>
       </div>
     </div>
     <div class="section">
@@ -803,6 +815,6 @@ window.__TAURI__?.event.listen('vault-changed', () => { if (state.data) refresh(
 
 // ---------- start ----------
 hydrateIcons();
-$('#unlock-btn').innerHTML = `${icon('fingerprint', 18)}Unlock with Windows Hello`;
+$('#lock-key').innerHTML = keyShape('wallenv', 24);
 resetIdle();
 unlock();

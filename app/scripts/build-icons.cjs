@@ -3,10 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const map = {
   search: 'magnifying-glass', plus: 'plus', eye: 'eye', eyeOff: 'eye-slash', copy: 'copy', pencil: 'pencil-simple',
-  trash: 'trash', folder: 'folder-simple', folderPlus: 'folder-simple-plus', lock: 'lock-simple', settings: 'gear-six',
-  upload: 'upload-simple', download: 'download-simple', file: 'file-text', x: 'x', arrowRight: 'arrow-right',
-  globe: 'globe-simple', fingerprint: 'fingerprint', terminal: 'terminal-window', check: 'check', link: 'link-simple',
-  warning: 'warning-circle',
+  x: 'x', warning: 'warning-circle',
 };
 const root = path.join(__dirname, '..');
 const paths = {};

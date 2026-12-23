@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wallenv demo stage</title>
+<link rel="stylesheet" href="/app/src/tokens.css">
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #dededa; }
+  #app { position: absolute; left: 160px; top: 40px; width: 1600px; height: 1000px; border-radius: 16px; overflow: hidden; background: var(--bg); box-shadow: 0 40px 90px rgba(0,0,0,.28), 0 6px 18px rgba(0,0,0,.18); }
+  #app iframe { width: 1120px; height: 700px; border: 0; transform: scale(1.428572); transform-origin: 0 0; }
+  #term { position: absolute; left: 640px; top: 768px; width: 1200px; height: 218px; box-sizing: border-box; padding: 34px 38px; border-radius: 16px; background: var(--paper); color: var(--ink); font: 500 23px/1.6 var(--font-mono); white-space: pre-wrap; box-shadow: 0 30px 70px rgba(0,0,0,.5); }
+  #term .out { color: #5c5c5a; }
+  #term .out b { color: var(--ink); font-weight: 700; }
+  #caret { display: inline-block; width: 12px; height: 25px; margin-left: 2px; background: var(--ink); vertical-align: -5px; }
+  #cur, #term { pointer-events: none; }
+  #cur { position: absolute; left: 0; top: 0; width: 34px; height: 34px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.45)); }
+</style>
+<div id="app"><iframe src="/app/src/index.html"></iframe></div>
+<div id="term"><span id="log"></span><span id="caret"></span></div>
+<svg id="cur" viewBox="0 0 24 24"><path d="M4 2l15 12.2-6.9.7 3.9 7.3-2.9 1.5-3.8-7.4L4 21.200z" fill="#111112" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>

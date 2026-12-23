@@ -17,31 +17,34 @@
 :root {
   color-scheme: dark;
 
-  /* Neutral near-black surfaces, no warm tint: the accent is the only color. */
-  --bg: #0e0e10;
-  --surface: #141416;
-  --surface-2: #1a1a1d;
-  --surface-3: #222226;
-  --line: #242428;
-  --line-2: #313136;
-  --fg: #ececef;
-  --fg-2: #c8c8ce;
-  --mut: #9b9ba4;
-  --faint: #85858e;
-  --dots: #6e6e78;
+  /* One neutral family. Panels are told apart by tone, not by borders. */
+  --bg: #111112;
+  --surface: #171718;
+  --surface-2: #1e1e20;
+  --surface-3: #28282a;
+  --line: #232325;
+  --line-2: #38383b;
+  --fg: #f0f0ee;
+  --fg-2: #c4c4c2;
+  --mut: #9a9a98;
+  --faint: #868684;
+  --key: #6f6f6d;
 
-  /* Gold marks the primary action, the current selection and focus. Nothing else. */
-  --acc: #d8b36a;
-  --acc-2: #e8c886;
-  --acc-fg: #17130a;
-  --acc-wash: rgba(216, 179, 106, 0.1);
+  /* Primary actions are plain ink on paper. */
+  --ink: #111112;
+  --paper: #f0f0ee;
+  --paper-2: #ffffff;
+
+  /* Gold has a single meaning: a variable is waiting for its value. */
+  --wait: #d8b36a;
+  --wait-2: #ecd09a;
 
   --danger: #ec8a78;
   --danger-wash: rgba(236, 138, 120, 0.1);
   --ok: #8fc49a;
 
-  --shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
-  --scrim: rgba(5, 5, 6, 0.6);
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(6, 6, 6, 0.55);
 
   --font-ui: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", "Cascadia Mono", Consolas, monospace;
